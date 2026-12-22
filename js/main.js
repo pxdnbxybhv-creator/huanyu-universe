@@ -39,7 +39,7 @@ if (Q.get('fps') === '1') {
   engine.on('state', () => { const i = engine.renderer.info.render, q = engine.quality; el.textContent = `${(1000 / engine.ema).toFixed(0)} fps  ×${engine.pr.toFixed(2)}  点 ${(i.points / 1e3) | 0}k  三角 ${(i.triangles / 1e3) | 0}k  调用 ${i.calls}  点数比 ${q.points.toFixed(2)}`; });
 }
 loading.then(async () => {
-  engine.cam.target ??= home();
+  if (!engine.cam.target) { const t = engine.cam.target = home(); engine.cam.logD = engine.defaultLogD(t); Object.assign(engine.cam, t.approach?.(engine.jd)); }
   if (Q.has('jd')) engine.jd = num('jd');
   if (Q.has('target') || Q.has('logd')) {
     const t = engine.targets.get(Q.get('target')) ?? home(), c = engine.cam;

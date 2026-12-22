@@ -37,6 +37,7 @@ Python 侧请照抄 `frames.js` 的矩阵：`gal=G·eq; world=(gx, gz, -gy)`。�
   show:[logDmin, logDmax],   // 标签显示的视距范围
   priority: 0..100,          // 标签避让优先级（地球/太阳/银河系≈95，普通 10–40）
   viewLogD, minD,            // 可选：前往时的视距、最近视距（米）
+  approach: (jd)=>({yaw,pitch}), // 可选：前往时采用的观看角度（受光面、环面等）
   desc:'两三句有信息量的中文介绍', facts:[['距离','254 万光年'], …],
   origin:'observed'|'simulated'|'artistic' }   // 诚实标注数据性质
 ```

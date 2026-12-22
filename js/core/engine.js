@@ -60,7 +60,7 @@ export class Engine {
   flyTo(t, o = {}) {
     t = this.target(t); if (!t) return Promise.resolve({ cancelled: true, missing: true });
     const logD = clamp(o.logD ?? this.defaultLogD(t), LOGD_MIN, LOGD_MAX);
-    return this.cam.flyTo(t, { ...o, logD, jd: this.jd }).then((r) => { if (!r.cancelled) this.emit('arrive', t); return r; });
+    return this.cam.flyTo(t, { ...t.approach?.(this.jd), ...o, logD, jd: this.jd }).then((r) => { if (!r.cancelled) this.emit('arrive', t); return r; });
   }
   /** 只改变尺度，保持焦点（默认回到以地球/太阳为中心） */
   zoomTo(logD, o = {}) {

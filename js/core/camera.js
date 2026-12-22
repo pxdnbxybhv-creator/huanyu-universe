@@ -2,7 +2,8 @@
 import * as THREE from 'three';
 import { clamp, smoothstep, eclToWorld } from './frames.js';
 
-export const LOGD_MIN = 6.3, LOGD_MAX = 27.35;
+// 绝对下限容得下贝努这样的小天体；没有目标时停在 LOGD_FREE
+export const LOGD_MIN = 2.6, LOGD_FREE = 6.3, LOGD_MAX = 27.35;
 
 const _v = new THREE.Vector3(), _up = new THREE.Vector3(), _m = new THREE.Matrix4(), _q = new THREE.Quaternion();
 const O = new THREE.Vector3();
@@ -28,7 +29,7 @@ export class CosmicCamera {
   }
   get d() { return 10 ** this.logD; }
   targetPos(t, jd) { return t ? (typeof t.pos === 'function' ? t.pos(jd) : t.pos) : [0, 0, 0]; }
-  minLogD(t = this.target) { return t ? Math.log10(t.minD ?? (t.radius ? t.radius * 1.35 : 1e7)) : LOGD_MIN; }
+  minLogD(t = this.target) { return t ? Math.log10(t.minD ?? (t.radius ? t.radius * 1.35 : 1e7)) : LOGD_FREE; }
 
   orbit(dx, dy) { this.yaw -= dx; this.pitch = clamp(this.pitch + dy, -1.55, 1.55); }
   /** 屏幕平移（以视距为单位） */
