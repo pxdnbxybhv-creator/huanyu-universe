@@ -34,6 +34,7 @@ h2:focus,h2:focus-visible{outline:0}
 #ui button,#ui input,#card,#panel,#hints{pointer-events:auto}
 #left{position:absolute;left:calc(var(--gx) + var(--sl));top:calc(var(--gy) + var(--st));bottom:calc(132px + var(--sb));width:328px;display:flex;flex-direction:column;gap:22px}
 #bottom{position:absolute;left:calc(var(--gx) + var(--sl));right:calc(var(--ruler) + 12px + var(--sr));bottom:calc(var(--gy) + var(--sb));display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:18px 32px}
+.touring #ruler{z-index:4}
 #left{z-index:1}#panel,#tour,#toast{z-index:3}
 #left,#bottom,#ruler,#menu,#reticle,.scrim{transition:opacity .45s}
 /* 极淡的暗角：只为让刻度与文字在密集星场上仍可读 */
@@ -42,7 +43,7 @@ h2:focus,h2:focus-visible{outline:0}
 /* —— 左上：所在 —— */
 #place{text-shadow:0 0 10px #000,0 0 3px #000;flex:none}
 #place h1{font-size:31px;line-height:1.2;font-weight:300;letter-spacing:.04em}
-#place p{margin-top:7px;font-size:14px;line-height:1.6;color:var(--ink2);text-wrap:pretty}
+#place p{margin-top:7px;font-size:14px;line-height:1.6;color:var(--ink2);text-wrap:balance}
 #place .load{color:var(--ink3);font-size:13px}
 
 /* —— 左下：比例尺 —— */
@@ -194,7 +195,7 @@ input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;bac
 /* —— 导览 —— */
 #tour{position:absolute;left:0;right:0;bottom:0;padding:90px calc(var(--ruler) + 8px + var(--sr)) calc(18px + var(--sb)) calc(var(--gx) + var(--sl));background:linear-gradient(to top,rgba(0,0,0,.88) 0%,rgba(0,0,0,.7) 45%,transparent);opacity:0;transition:opacity .4s}
 #tour.on{opacity:1}
-.cap{max-width:660px;opacity:0;transform:translateY(8px);transition:opacity .5s,transform .7s var(--out);min-height:134px;display:flex;flex-direction:column;justify-content:flex-end}
+.cap{max-width:700px;opacity:0;transform:translateY(8px);transition:opacity .5s,transform .7s var(--out);min-height:134px;display:flex;flex-direction:column;justify-content:flex-end}
 .cap.on{opacity:1;transform:none;transition:opacity 1s,transform 1.1s var(--out)}
 .cap h2{font-size:29px;font-weight:300;letter-spacing:.04em;line-height:1.3}
 .cap p{font-size:17px;line-height:1.75;margin-top:6px;text-wrap:pretty}

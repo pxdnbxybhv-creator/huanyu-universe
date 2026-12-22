@@ -6,12 +6,23 @@ const BASE = new URL('../../', import.meta.url);
 /** 不允许 service worker 的环境（沙盒 iframe、http、无痕）返回 null */
 const worker = () => { try { return isSecureContext && globalThis.caches ? navigator.serviceWorker ?? null : null; } catch { return null; } };
 
-export function register(loading) {
+export function register(loading, onupdate) {
+  watch(onupdate);
   const sw = worker(); if (!sw || new URLSearchParams(location.search).has('only')) return;
   loading.then(() => sw.register(new URL('sw.js', BASE), { updateViaCache: 'none' })).then(() => sw.ready).then((r) => {
     // 首次访问时资源先于 service worker 载入，补存一份
     r.active?.postMessage({ type: 'warm', urls: performance.getEntriesByType('resource').map((x) => x.name).filter((u) => u.startsWith(BASE.href)) });
   }).catch(() => {});
+}
+
+/** 添加到主屏幕后可能连开好几天：回到前台且隔了半小时以上时，看看有没有新版本 */
+function watch(onupdate) {
+  const get = () => fetch(new URL('offline.json', BASE), { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : null)).then((j) => j?.v, () => null);
+  let v = null, t = Date.now(); setTimeout(async () => { v = await get(); }, 15000);
+  document.addEventListener('visibilitychange', async () => {
+    if (document.hidden || Date.now() - t < 18e5) return; t = Date.now(); const n = await get(); if (v && n && n !== v) onupdate?.(); v ??= n;
+    try { (await worker()?.getRegistration())?.update(); } catch { /* 静默 */ }
+  });
 }
 
 export class Offline {

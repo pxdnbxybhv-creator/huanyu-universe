@@ -24,15 +24,18 @@ engine.start();
 
 // iPadOS 在后台可能回收 WebGL 上下文；恢复后带着当前视角重新载入最稳妥。
 const SAVE = 'huanyu.resume';
-engine.on('contextrestored', () => {
-  const c = engine.cam;
-  try {
-    const old = JSON.parse(sessionStorage.getItem(SAVE) ?? 'null');
-    if (old && Date.now() - old.at < 30000) return;
-    sessionStorage.setItem(SAVE, JSON.stringify({ at: Date.now(), target: c.target?.id, logD: c.logD, yaw: c.yaw, pitch: c.pitch }));
-  } catch { return; }
-  location.reload();
-});
+const save = () => { const c = engine.cam; sessionStorage.setItem(SAVE, JSON.stringify({ at: Date.now(), target: c.target?.id, logD: c.logD, yaw: c.yaw, pitch: c.pitch })); };
+const relaunch = () => {
+  let loop = true; try { const old = JSON.parse(sessionStorage.getItem(SAVE) ?? 'null'); loop = !!old && Date.now() - old.at < 30000; save(); } catch { /* 沙盒里没有存储：不敢自动重载，交给用户 */ }
+  if (!loop) return location.reload();
+  if (document.getElementById('lost')) return;                                 // 半分钟内反复丢失：别陷入重载循环，也别留一块黑屏
+  const b = document.createElement('button'); b.id = 'lost'; b.textContent = '图形内存被系统回收了，轻点重新载入'; b.onclick = () => location.reload();
+  b.style.cssText = 'position:fixed;inset:0;margin:auto;width:300px;height:56px;z-index:99;background:#ece8df;color:#0b0b0c;border-radius:2px;pointer-events:auto'; document.body.appendChild(b);
+};
+engine.on('contextrestored', relaunch);
+// Safari 有时只报丢失、从不恢复（尤其在后台被回收后）：回到前台 3 秒仍没恢复就自己来
+let gone = false, lt; const arm = () => { clearTimeout(lt); if (gone && !document.hidden) lt = setTimeout(relaunch, 3000); };
+engine.canvas.addEventListener('webglcontextlost', () => { gone = true; arm(); }); document.addEventListener('visibilitychange', arm);
 if (Q.get('fps') === '1') {
   const el = document.createElement('pre'); el.style.cssText = 'position:fixed;right:12px;bottom:12px;margin:0;font:12px/1.4 ui-monospace,monospace;color:#fff;pointer-events:none;z-index:99';
   document.body.appendChild(el);

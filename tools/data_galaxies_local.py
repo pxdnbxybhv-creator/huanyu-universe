@@ -47,9 +47,17 @@ DW = {  # key: (中文名, 介绍)
 }
 
 
+def sig(x, k=3):
+    """k 位有效数字，不用科学计数法。"""
+    import math
+    if x == 0: return '0'
+    e = k - 1 - math.floor(math.log10(abs(x))); y = round(x, e)
+    return str(int(y)) if e <= 0 else f'{y:.{e}f}'.rstrip('0').rstrip('.')
+
+
 def ly(d_mpc):
     v = d_mpc * 3.26156e6
-    return f'{v / 1e8:.3g} 亿光年' if v >= 1e8 else f'{v / 1e4:.3g} 万光年'
+    return f'{sig(v / 1e8)} 亿光年' if v >= 1e8 else f'{sig(v / 1e4)} 万光年'
 
 
 def dwarfs():
@@ -63,7 +71,7 @@ def dwarfs():
         host = {'mw': '银河系', 'm_031': '仙女座星系', 'm_033': '三角座星系', 'lmc': '大麦哲伦云', 'ngc_3109': 'NGC 3109'}.get(r['host'], '')
         rh = f(r['rhalf_physical']) or 100; L = 10 ** (-0.4 * (mv - 4.83)); gas = bool(r['mass_HI']) and f(r['mass_HI']) > 4.5
         if not desc:
-            desc = (f'{host}的' if host else '本星系群中不依附于任何大星系的') + ('超暗弱矮星系' if mv > -7.7 else '矮星系') + f'，总光度约为太阳的{L / 1e4:.2g} 万倍' * (L >= 1e4) + f'，总光度只有太阳的约 {L:.2g} 倍'.replace('e+03', '000') * (L < 1e4) + f'，一半的光集中在约 {rh * 3.26:.0f} 光年半径内。' + ('仍含有中性氢气。' if gas else '几乎没有气体，恒星大多十分古老。')
+            desc = (f'{host}的' if host else '本星系群中不依附于任何大星系的') + ('超暗弱矮星系' if mv > -7.7 else '矮星系') + (f'，总光度约为太阳的 {sig(L / 1e4, 2)} 万倍' if L >= 1e4 else f'，总光度只有太阳的约 {sig(L, 2)} 倍') + f'，一半的光集中在约 {rh * 3.26:.0f} 光年半径内。' + ('仍含有中性氢气。' if gas else '几乎没有气体，恒星大多十分古老。')
         p = unit(f(r['ra']), f(r['dec'])) * d
         out.append(dict(k=k, n=cn, en=r['name'], p=r3(p), ra=round(f(r['ra']), 3), dec=round(f(r['dec']), 3), rh=round(rh / 1e3, 4), e=f(r['ellipticity']) or 0.2, pa=f(r['position_angle']) or 0, mv=mv, d=round(d, 1), h=host, gas=int(gas), desc=desc))
     out.sort(key=lambda o: o['mv']); json.dump(out, open(DATA / 'localgroup_dwarfs.json', 'w'), ensure_ascii=False, separators=(',', ':')); print('矮星系', len(out))
@@ -76,21 +84,21 @@ H = [
  ('lmc', '大麦哲伦云', 'LMC', (80.894, -69.756, 645), 0.04959, 'Irr', 34, 139, dict(seed=15, bar=dict(len=.42, width=.12, angle=.35, L=1.0), arms=dict(n=1, pitch=22, strength=.55, irr=.8), young=dict(L=1.2, floc=1.2)), 78, '银河系最大的伴星系，南半球肉眼可见。蜘蛛星云（剑鱼座 30）是本星系群最猛烈的恒星诞生地，1987 年的超新星 SN 1987A 也在这里爆发。'),
  ('smc', '小麦哲伦云', 'SMC', (13.158, -72.80, 320), 0.06244, 'Irr', 62, 45, dict(seed=16, young=dict(L=.9), dust=dict(tau=.3)), 66, '银河系的矮伴星系，沿视线方向被潮汐拉长到数万光年。1912 年勒维特在这里的造父变星中发现了周光关系，人类由此获得测量宇宙的标尺。'),
  ('ngc300', 'NGC 300', '玉夫座方向', 'NGC0300', 1.93, 'Scd', 45, 114, dict(seed=21), 34, '与三角座星系十分相似的无核球旋涡星系，位于本星系群与玉夫座星系群之间。'),
- ('ngc55', 'NGC 55', '玉夫座方向', 'NGC0055', 1.99, 'Scd', 80, 108, dict(seed=22, lop=.8), 32, '几乎侧对我们的棒旋–不规则星系，大小与大麦哲伦云相近，恒星形成区参差不齐。'),
+ ('ngc55', 'NGC 55', '玉夫座方向', 'NGC0055', 1.99, 'Scd', 80, 108, dict(seed=22, lop=.8), 32, '几乎侧对我们的棒旋–不规则星系，结构与大麦哲伦云相近，恒星形成区参差不齐。'),
  ('ngc253', '玉夫座星系', 'NGC 253 · 银币星系', 'NGC0253', 3.50, 'Sc', 78, 52, dict(seed=23, dust=dict(tau=2.6), bar=dict(len=.2, width=.06, angle=.4, L=.6)), 60, '最近的星暴星系之一，核心区诞生恒星的速度是银河系的好几倍，强烈的星系风把气体吹出盘面数千光年。'),
  ('ngc247', 'NGC 247', '玉夫座星系群', 'NGC0247', 3.60, 'Scd', 74, 167, dict(seed=24), 26, '玉夫座星系群的暗弱旋涡星系，盘的一侧有一个几乎没有恒星形成的巨大空洞。'),
  ('ngc7793', 'NGC 7793', '玉夫座星系群', 'NGC7793', 3.62, 'Scd', 48, 98, dict(seed=25, young=dict(floc=1.1)), 24, '絮状旋涡星系的典型，旋臂破碎；内含一个由黑洞喷流吹出的千光年级气泡。'),
  ('ic342', '隐匿星系', 'IC 342', 'IC0342', 3.45, 'Sc', 25, 40, dict(seed=26), 44, '正面朝向我们的明亮旋涡星系，因位于银道面附近被尘埃遮挡而得名；若无遮挡，它会是肉眼可见的星系。'),
  ('m81', '波德星系', 'M81', 'NGC3031', 3.61, 'Sab', 59, 157, dict(seed=27, arms=dict(n=2, pitch=12, irr=.25, minor=.2, width=.05), young=dict(L=.75, floc=.15, hole=.28)), 64, '教科书般的双臂旋涡星系，中心黑洞约 7000 万倍太阳质量。它与 M82、NGC 3077 之间由中性氢气桥相连，几亿年前曾近距离相遇。'),
  ('m82', '雪茄星系', 'M82', 'NGC3034', 3.53, 'Irr', 80, 66, dict(seed=28, dust=dict(tau=2.2, fil=1), bulge=dict(L=1.6, a=.12, flat=[1, .35, .8]), hii=dict(L=3), young=dict(L=.9, hz=.03), tint=[1.06, .97, .9]), 58, '受 M81 引力扰动而爆发的星暴星系，超级风把红色的氢气流从盘面两侧吹出上万光年。2014 年的 SN 2014J 是几十年来最近的 Ia 型超新星。'),
- ('ngc2403', 'NGC 2403', 'M81 星系群', 'NGC2403', 3.19, 'Scd', 63, 124, dict(seed=29), 34, 'M81 星系群的外围成员，布满巨大的电离氢区，1954 年由巴德首次用造父变星测定了群外星系的距离。'),
+ ('ngc2403', 'NGC 2403', 'M81 星系群', 'NGC2403', 3.19, 'Scd', 63, 124, dict(seed=29), 34, 'M81 星系群的外围成员，布满巨大的电离氢区，是本星系群之外第一个找到造父变星的星系，1968 年塔曼与桑德奇据此测出了它的距离。'),
  ('cena', '半人马座 A', 'NGC 5128', 'NGC5128', 3.68, 'S0', 82, 122, dict(seed=30, bulge=dict(L=3.4, a=.26, flat=[1, .88, 1]), disc=dict(L=.10, h=.25), young=dict(L=.35, h=.2, hole=0, hz=.02), hii=dict(L=.7), dust=dict(tau=6, h=.20, hz=.025, lanes=0, fil=1.1, hole=0), arms=dict(n=0), halo=dict(L=.12, a=.4), R=1.1), 66, '最近的巨型射电星系：一个椭圆星系吞并了富含气体的旋涡星系，留下横贯中央的尘埃带。约 5500 万倍太阳质量的黑洞向两侧射出巨大喷流。'),
- ('ngc4945', 'NGC 4945', '半人马 A 星系群', 'NGC4945', 3.72, 'Sc', 80, 43, dict(seed=31, dust=dict(tau=2.6)), 30, '侧向棒旋星系，尘埃后面藏着硬 X 射线天空中最亮的塞弗特核之一。'),
+ ('ngc4945', 'NGC 4945', '半人马 A 星系群', 'NGC4945', 3.72, 'Sc', 80, 43, dict(seed=31, dust=dict(tau=2.6)), 30, '侧向棒旋星系，尘埃后面藏着硬 X 射线天空中最亮的赛弗特核之一。'),
  ('m83', '南风车星系', 'M83', 'NGC5236', 4.66, 'SBc', 24, 45, dict(seed=32, arms=dict(n=2, pitch=16, minor=.6)), 58, '近邻宇宙中最漂亮的棒旋星系之一，一百年间已观测到 6 颗超新星，核心可能有两个。'),
  ('m94', '猫眼星系', 'M94', 'NGC4736', 4.34, 'Sab', 41, 105, dict(seed=33, arms=dict(n=2, pitch=6, r1=.7), young=dict(hole=.15, L=.9)), 38, '中央有一圈剧烈形成恒星的亮环，外面还有第二个更暗的大环。'),
  ('m64', '黑眼星系', 'M64', 'NGC4826', 4.66, 'Sab', 60, 115, dict(seed=34, dust=dict(tau=4.5, h=.22, hole=.02, lanes=.4)), 44, '核心前方有一道浓黑尘埃带。内外气体盘的旋转方向相反，是曾经吞并另一个星系的证据。'),
  ('ngc4449', 'NGC 4449', '猎犬座方向', 'NGC4449', 4.02, 'Irr', 50, 51, dict(seed=35), 24, '大小与大麦哲伦云相近、但正在全身爆发恒星形成的不规则星系。'),
- ('m101', '风车星系', 'M101', 'NGC5457', 6.65, 'Sc', 18, 39, dict(seed=36, lop=.35, arms=dict(n=3, pitch=22, irr=.6, minor=.8), young=dict(L=1.35)), 64, '正面朝向我们的巨大旋涡星系，直径约 17 万光年，盘面因近邻星系的牵引而偏向一侧。2023 年的 SN 2023ixf 是近十年最近的超新星之一。'),
+ ('m101', '风车星系', 'M101', 'NGC5457', 6.65, 'Sc', 18, 39, dict(seed=36, lop=.35, arms=dict(n=3, pitch=22, irr=.6, minor=.8), young=dict(L=1.35)), 64, '正面朝向我们的巨大旋涡星系，直径超过 15 万光年，盘面因近邻星系的牵引而偏向一侧。2023 年的 SN 2023ixf 是近十年最近的超新星之一。'),
  ('m106', 'M106', '猎犬座', 'NGC4258', 7.58, 'Sbc', 68, 150, dict(seed=37), 46, '黑洞周围的水脉泽盘让天文学家用纯几何方法测得它的距离，它因此成为校准哈勃常数的基石。两条异常旋臂由喷流激发的热气体构成。'),
  ('ngc4631', '鲸鱼星系', 'NGC 4631', 'NGC4631', 7.35, 'Scd', 85, 86, dict(seed=38), 38, '侧向的星暴旋涡星系，因与近旁的 NGC 4656 互动而外形像一条鲸鱼，盘外包裹着热气体晕。'),
  ('ngc6946', '焰火星系', 'NGC 6946', 'NGC6946', 7.72, 'Sc', 33, 53, dict(seed=39, arms=dict(n=4, pitch=20, irr=.7), young=dict(L=1.4)), 46, '一个多世纪里已出现 10 颗超新星，是已知最多产的星系之一。'),
@@ -102,7 +110,7 @@ H = [
  ('m74', '幻影星系', 'M74', 'NGC0628', 9.77, 'Sc', 9, 20, dict(seed=45, arms=dict(n=2, pitch=17, irr=.35, minor=.4)), 50, '几乎完全正对我们的宏象旋涡星系；韦布望远镜在红外波段拍到了它布满气泡的尘埃骨架。'),
  ('ngc891', 'NGC 891', '仙女座', 'NGC0891', 9.97, 'Sb', 89, 22, dict(seed=46, dust=dict(tau=2.4)), 44, '完全侧向的旋涡星系，从侧面看银河系大概就是这副模样，尘埃丝从盘面向上伸出数千光年。'),
  ('ngc2903', 'NGC 2903', '狮子座', 'NGC2903', 9.0, 'SBc', 65, 17, dict(seed=47), 30, '梅西耶漏掉的明亮棒旋星系，核心环绕着一圈年轻的超级星团。'),
- ('m66', 'M66', '狮子座三重奏', 'NGC3627', 10.8, 'SBb', 62, 173, dict(seed=48, lop=.4), 42, '狮子座三重星系中最大的一个，旋臂被邻居的引力拉得不对称。'),
+ ('m66', 'M66', '狮子座三重奏', 'NGC3627', 10.8, 'SBb', 62, 173, dict(seed=48, lop=.4), 42, '狮子座三重星系中最亮的一个，旋臂被邻居的引力拉得不对称。'),
  ('m65', 'M65', '狮子座三重奏', 'NGC3623', 11.0, 'Sa', 76, 174, dict(seed=49), 30, '狮子座三重星系的成员，外形规整，恒星形成平静。'),
  ('ngc3628', '汉堡星系', 'NGC 3628', 'NGC3628', 10.6, 'Sb', 86, 104, dict(seed=50, dust=dict(tau=3)), 34, '侧向旋涡星系，宽阔的尘埃带把星系盘“夹”成汉堡状，潮汐尾长达 30 万光年。'),
  ('m96', 'M96', '狮子座 I 星系群', 'NGC3368', 10.9, 'Sab', 48, 172, dict(seed=51, lop=.4), 28, '狮子座 I 星系群中最亮的旋涡星系，核心偏离几何中心。'),
@@ -112,7 +120,7 @@ H = [
  ('m77', 'M77', '鲸鱼座 A', 'NGC1068', 13.97, 'Sb', 40, 70, dict(seed=55, core=dict(L=9, a=.012)), 44, '最近、最亮的赛弗特星系之一，被尘埃环遮挡的黑洞正在猛烈吞噬物质；冰立方探测器在它的方向上发现了高能中微子。'),
  ('ngc1097', 'NGC 1097', '天炉座', 'NGC1097', 13.6, 'SBb', 49, 134, dict(seed=56), 28, '棒旋星系，核心有一圈直径约 5000 光年的星暴环，向黑洞供给气体。'),
  ('ngc2841', 'NGC 2841', '大熊座', 'NGC2841', 14.1, 'Sab', 74, 153, dict(seed=57, young=dict(floc=1.1, L=.6)), 28, '典型的絮状旋涡星系，旋转很快，外围中性氢盘延伸到可见盘的几倍之外。'),
- ('ngc7331', 'NGC 7331', '飞马座', 'NGC7331', 14.7, 'Sbc', 76, 168, dict(seed=58), 38, '外形与银河系相仿；它的核球旋转方向与外盘相反。天空中旁边的斯蒂芬五重星系远在它身后约 20 倍处。'),
+ ('ngc7331', 'NGC 7331', '飞马座', 'NGC7331', 14.7, 'Sbc', 76, 168, dict(seed=58), 38, '外形与银河系相仿；它的核球旋转方向与外盘相反。天空中紧挨着它的斯蒂芬五重奏，其实远在它身后约 6 倍距离处。'),
  ('m100', 'M100', '室女座星系团', 'NGC4321', 15.2, 'Sbc', 38, 158, dict(seed=59, arms=dict(n=2, pitch=17, irr=.3)), 42, '室女座星系团中最明亮的旋涡星系之一。哈勃望远镜 1994 年用其中的造父变星改写了哈勃常数的测量。'),
  ('m99', 'M99', '室女座星系团', 'NGC4254', 14.4, 'Sc', 32, 68, dict(seed=60, lop=.5), 28, '落入室女座星系团时与其他星系擦肩而过，一条旋臂被明显拉直。'),
  ('m61', 'M61', '室女座星系团', 'NGC4303', 17.0, 'SBc', 25, 138, dict(seed=61), 26, '恒星形成活跃的棒旋星系，近百年内已出现 8 颗超新星。'),
@@ -125,7 +133,7 @@ H = [
  ('ngc1365', '大棒旋星系', 'NGC 1365', 'NGC1365', 19.6, 'SBb', 50, 30, dict(seed=68, bar=dict(len=.40, width=.08, angle=.5, L=.9), arms=dict(n=2, pitch=14, irr=.2, minor=.1, r0=.38), dust=dict(tau=2.4)), 52, '天炉座星系团中直径约 20 万光年的巨型棒旋星系，中央黑洞自转速度接近广义相对论的上限。'),
  ('fornaxa', '天炉座 A', 'NGC 1316', 'NGC1316', 20.0, 'S0', 45, 50, dict(seed=69, bulge=dict(L=3.2, a=.17), dust=dict(tau=1.4, fil=1, lanes=0)), 38, '全天最亮的射电源之一，约 30 亿年前由几个旋涡星系并合而成，外围布满潮汐壳层与尘埃碎片。'),
  ('ngc1399', 'NGC 1399', '天炉座星系团', 'NGC1399', 20.0, 'E', 25, 150, dict(seed=70, R=1.4), 32, '天炉座星系团中央的 cD 星系，球状星团约有 6000 个，光晕延伸数十万光年。'),
- ('antennae', '触须星系', 'NGC 4038/4039', 'NGC4038', 22.0, 'Irr', 45, 80, dict(seed=71, lop=1, hii=dict(L=3), dust=dict(tau=1.6, fil=1)), 50, '两个旋涡星系正在并合，被抛出的恒星形成两条长长的“触须”，重叠区诞生了上千个超级星团。约 45 亿年后银河系与仙女座也可能经历类似过程。'),
+ ('antennae', '触须星系', 'NGC 4038/4039', 'NGC4038', 22.0, 'Irr', 45, 80, dict(seed=71, lop=1, hii=dict(L=3), dust=dict(tau=1.6, fil=1)), 50, '两个旋涡星系正在并合，被抛出的恒星形成两条长长的“触须”，重叠区诞生了上千个超级星团。未来一百亿年内，银河系与仙女座星系也有约一半的可能经历类似过程。'),
  ('ngc1232', 'NGC 1232', '波江座', 'NGC1232', 21.5, 'Sc', 30, 101, dict(seed=72, arms=dict(n=3, pitch=16, irr=.5)), 24, '多臂旋涡星系，直径接近 15 万光年，甚大望远镜的早期代表作之一。'),
  ('ngc6872', '秃鹰星系', 'NGC 6872', 'NGC6872', 'v4555', 'SBb', 68, 65, dict(seed=73, R=2.3, arms=dict(n=2, pitch=32, irr=.2, minor=0, r0=.2)), 36, '已知最大的旋涡星系之一，与 IC 4970 擦过之后旋臂被拉伸到约 70 万光年。'),
  ('ngc1275', '英仙座 A', 'NGC 1275', 'NGC1275', 'v5264', 'E', 20, 110, dict(seed=74, R=1.7), 46, '英仙座星系团的中央星系，黑洞喷流在热气体中吹出空腔并激起声波，周围环绕着由磁场支撑的冷气体丝。'),
@@ -134,7 +142,7 @@ H = [
  ('hoag', '霍格天体', '环状星系', (229.311, 21.585, .47), 'v12750', 'Sc', 15, 30, dict(seed=18, cell=15, bulge=dict(L=1.2, a=.10), core=dict(L=2, a=.02), disc=dict(L=.05), young=dict(L=1.6, floc=.1, hole=.75), dust=dict(tau=.2), arms=dict(n=2, pitch=3, width=.10, r0=.62, r1=.92)), 38, '近乎完美的蓝色恒星环包围着黄色核心，中间几乎空无一物。它是如何形成的，至今没有定论。'),
  ('cartwheel', '车轮星系', 'ESO 350-40', (9.4217, -33.7133, 1.1), 'v9050', 'Sc', 40, 110, dict(seed=78, cell=15, bulge=dict(L=1.0, a=.05), disc=dict(L=.12), young=dict(L=1.5, floc=.35, hole=.7), arms=dict(n=4, pitch=20, width=.05, r0=.2, r1=.9, strength=.5)), 40, '一个小星系从中心穿过后，激起向外扩散的恒星形成波，形成直径约 15 万光年的环与“辐条”。'),
  ('ic1101', 'IC 1101', '阿贝尔 2029 中央', 'IC1101', 'z0.0777', 'E', 30, 25, dict(seed=79, R=6), 44, '已知最大的星系之一：弥散的恒星晕延伸到上百万光年，中心黑洞可能达数百亿倍太阳质量。'),
- ('malin1', '马林 1', '巨型低面亮度星系', (189.2471, 14.3303, 2.1), 'z0.0826', 'Sbc', 38, 0, dict(seed=80, gain=.35, arms=dict(n=2, pitch=12, irr=.4, r0=.1)), 34, '面亮度极低却极其庞大的旋涡星系，盘直径约 65 万光年，1986 年才被偶然发现。'),
+ ('malin1', '马林 1', '巨型低面亮度星系', (189.2471, 14.3303, 2.1), 'z0.0826', 'Sbc', 38, 0, dict(seed=80, gain=.35, arms=dict(n=2, pitch=12, irr=.4, r0=.1)), 34, '面亮度极低却极其庞大的旋涡星系，盘直径约 70 万光年，1986 年才被偶然发现。'),
 ]
 
 
@@ -153,12 +161,20 @@ def heroes():
         else: D = d
         R = dia / 2 / 60 * np.pi / 180 * D * 1e3 * k * 1.12
         ab = P2['n'] @ u; j = int(np.argmax(ab)); code = int(P2['codes'][j]) if ab[j] > np.cos(8e-4) else 0
-        out.append(dict(id=id_, n=n, sub=sub, en=en, al=al, ra=round(ra, 4), dec=round(dec, 4), p=r3(u * D * 1e3, 7), D=round(D, 4), R=round(R, 2), type=ty, inc=inc, pa=pa, prm=ex, cell=cell, pr=pr, code=code, desc=desc,
-                        facts=[['距离', ly(D)]] + facts + [['可见直径', ly(2 * R / k / 1.12 / 1e3)], ['类型', {'E': '椭圆星系', 'S0': '透镜状星系', 'Irr': '不规则星系'}.get(ty, ('棒旋星系 ' if ty.startswith('SB') else '旋涡星系 ') + ty)]] + ([['倾角', f'{inc}°']] if ty not in ('E', 'Irr') else [])))
+        out.append(dict(id=id_, n=n, sub=sub, en=EN.get(id_, en or (al[-1] if al else n)), al=al, ra=round(ra, 4), dec=round(dec, 4), p=r3(u * D * 1e3, 7), D=round(D, 4), R=round(R, 2), type=ty, inc=inc, pa=pa, prm=ex, cell=cell, pr=pr, code=code, desc=desc,
+                        facts=[['距离', ly(D)]] + facts + [['主体直径', ly(2 * R / k / 1.12 / 1e3)], ['类型', {'E': '椭圆星系', 'S0': '透镜状星系', 'Irr': '不规则星系'}.get(ty, ('棒旋星系 ' if ty.startswith('SB') else '旋涡星系 ') + ty)]] + ([['倾角', f'{inc}°']] if ty not in ('E', 'Irr') else [])))
         if not code and D > 1: print('  2MRS 中无对应：', id_, end='')
     json.dump(out, open(DATA / 'localgroup_heroes.json', 'w'), ensure_ascii=False, separators=(',', ':')); print('\n著名星系', len(out), (DATA / 'localgroup_heroes.json').stat().st_size)
 
 
+EN = dict(m31='Andromeda Galaxy', m33='Triangulum Galaxy', lmc='Large Magellanic Cloud', smc='Small Magellanic Cloud', ngc253='Sculptor Galaxy', ic342='Hidden Galaxy', m81="Bode's Galaxy", m82='Cigar Galaxy', cena='Centaurus A', m83='Southern Pinwheel Galaxy', m94="Cat's Eye Galaxy", m64='Black Eye Galaxy',
+ m101='Pinwheel Galaxy', ngc4631='Whale Galaxy', ngc6946='Fireworks Galaxy', m51='Whirlpool Galaxy', m63='Sunflower Galaxy', m104='Sombrero Galaxy', m74='Phantom Galaxy', ngc3628='Hamburger Galaxy', ngc4565='Needle Galaxy', m77='Cetus A', m87='Virgo A', ngc1365='Great Barred Spiral Galaxy', fornaxa='Fornax A',
+ antennae='Antennae Galaxies', ngc6872='Condor Galaxy', ngc1275='Perseus A', quintet="Stephan's Quintet", hoag="Hoag's Object", cartwheel='Cartwheel Galaxy', malin1='Malin 1',
+ virgo='Virgo Cluster', fornax='Fornax Cluster', eridanusgr='Eridanus Group', antlia_cl='Antlia Cluster', centaurus_cl='Centaurus Cluster', hydra_cl='Hydra Cluster', norma='Norma Cluster', perseus='Perseus Cluster', a262='Abell 262', pisces_cl='NGC 383 Group', leo_cl='Leo Cluster', coma='Coma Cluster', ophiuchus='Ophiuchus Cluster',
+ a2199='Abell 2199', hercules_cl='Hercules Cluster', a3558='Shapley 8', a2029='Abell 2029', cygnusa='Cygnus A', a1689='Abell 1689', bullet='Bullet Cluster', pandora="Pandora's Cluster", a370='Abell 370', phoenix_cl='Phoenix Cluster', elgordo='El Gordo', localgroup='Local Group', laniakea='Laniakea Supercluster', greatattractor='Great Attractor',
+ shapley='Shapley Supercluster', perseuspisces='Perseus–Pisces Supercluster', hercules_sc='Hercules Supercluster', coma_sc='Coma Supercluster', cfa2='CfA2 Great Wall', southpolewall='South Pole Wall', bosswall='BOSS Great Wall', hcbwall='Hercules–Corona Borealis Great Wall', hugelqg='Huge Large Quasar Group', bootesvoid='Boötes Void',
+ localvoid='Local Void', sculptorvoid='Sculptor Void', eridanusvoid='Eridanus Supervoid', einsteincross='Einstein Cross', earendel='Earendel', smacs='SMACS J0723.3−7327', macs1149='MACS J1149.5+2223')
+EN['local-supercluster'] = 'Local (Virgo) Supercluster'; EN['sloan-great-wall'] = 'Sloan Great Wall'
 # —— 星系团：id 名 副标 ra dec 红移 半径Mpc 优先级 介绍 (可选固定距离)
 CL = [
  ('virgo', '室女座星系团', '最近的大型星系团', 187.70, 12.39, .0038, 2.2, 70, '距离我们最近的大型星系团，有一千多个成员星系，总质量约为太阳的一千万亿倍。它是本超星系团的核心，本星系群正受到它的牵引。', 16.4),
@@ -184,22 +200,22 @@ CL = [
  ('pandora', '潘多拉星系团', '阿贝尔 2744', 3.586, -30.40, .308, 2.8, 38, '至少四个星系团同时相撞。韦布望远镜利用它的引力透镜看到了宇宙最初几亿年的暗弱星系。'),
  ('a370', '阿贝尔 370', '巨弧', 39.97, -1.577, .375, 2.6, 30, '1980 年代在这里首次确认了引力透镜产生的“巨弧”，最长的一条绰号“龙”。'),
  ('smacs', 'SMACS 0723', '韦布首张深场', 110.83, -73.45, .390, 2.2, 36, '2022 年韦布望远镜公布的第一张全彩深场图像的主角，视野只有伸直手臂时一粒沙子大小。'),
- ('macs1149', 'MACS J1149', '“伊卡洛斯”所在', 177.40, 22.40, .544, 2.5, 30, '其透镜把一颗 93 亿光年外的蓝超巨星“伊卡洛斯”放大了数千倍，并多次重放同一颗超新星。'),
+ ('macs1149', 'MACS J1149', '“伊卡洛斯”所在', 177.40, 22.40, .544, 2.5, 30, '它的引力透镜把蓝超巨星“伊卡洛斯”放大了数千倍（星光走了约 93 亿年才到达），并多次重放同一颗超新星。'),
  ('phoenix_cl', '凤凰座星系团', 'SPT-CL J2344−4243', 356.18, -42.72, .597, 2.6, 34, '已知最亮的 X 射线星系团之一，中央星系每年诞生数百颗恒星，打破了“中央星系已死”的常规。'),
- ('elgordo', '胖子星系团', 'El Gordo', 15.72, -49.25, .870, 3.0, 40, '宇宙年龄约 60 亿年时已知最重的星系团，质量约 2000 万亿个太阳，由两个子团高速碰撞而成。'),
+ ('elgordo', '胖子星系团', 'El Gordo', 15.72, -49.25, .870, 3.0, 40, '宇宙年龄约 64 亿年时已知最重的星系团，质量约 2000 万亿个太阳，由两个子团高速碰撞而成。'),
 ]
 # —— 大尺度结构：id 名 副标 (l,b,Mpc) 半径Mpc show 优先级 介绍 facts
 ST = [
  ('localgroup', '本星系群', '银河系的家', (121.2, -21.6, .38), 1.0, [22.0, 23.7], 80, '由银河系、仙女座星系、三角座星系和一百多个矮星系组成，直径约一千万光年，被自身引力束缚，不参与宇宙膨胀。', [['成员', '已知超过 130 个'], ['总质量', '约 2–5 万亿倍太阳质量']]),
- ('localsc', '本超星系团', '室女超团', (283.8, 74.5, 13), 16, [23.5, 24.9], 68, '以室女座星系团为中心、直径约 1.1 亿光年的扁平结构，包含上百个星系群。如今它被视为拉尼亚凯亚的一条“支流”。', [['直径', '约 1.1 亿光年'], ['质量', '约 1000 万亿倍太阳质量']]),
- ('laniakea', '拉尼亚凯亚超星系团', '我们的家园超团', (313, 8, 52), 80, [24.1, 25.5], 82, '名字来自夏威夷语“无尽的天堂”。2014 年塔利等人按星系的流动而非外形划定了它的边界：其中所有星系都朝同一处引力盆地汇聚，如同水流归入流域。图中蓝白色流线即为按 2MRS 重建的流域。', [['直径', '约 5.2 亿光年'], ['质量', '约 10¹⁷ 倍太阳质量'], ['提出', 'Tully 等，2014 年，《自然》'], ['说明', '后续研究认为它可能只是沙普利盆地的一部分']]),
+ ('local-supercluster', '本超星系团', '室女超团', (283.8, 74.5, 13), 16, [23.5, 24.9], 68, '以室女座星系团为中心、直径约 1.1 亿光年的扁平结构，包含上百个星系群。如今它被视为拉尼亚凯亚的一条“支流”。', [['直径', '约 1.1 亿光年'], ['质量', '约 1000 万亿倍太阳质量']]),
+ ('laniakea', '拉尼亚凯亚超星系团', '我们的家园超团', (313, 8, 52), 80, [24.1, 25.5], 82, '名字来自夏威夷语“无垠的天空”。2014 年塔利等人按星系的流动而非外形划定了它的边界：其中所有星系都朝同一处引力盆地汇聚，如同水流归入流域。图中蓝白色流线即为按 2MRS 重建的流域。', [['直径', '约 5.2 亿光年'], ['质量', '约 10¹⁷ 倍太阳质量'], ['提出', 'Tully 等，2014 年，《自然》'], ['说明', '后续研究认为它可能只是沙普利盆地的一部分']]),
  ('greatattractor', '巨引源', '流动的汇聚处', (315, 4, 67), 9, [24.0, 25.3], 66, '20 世纪 80 年代发现周围星系都在以每秒数百公里的速度涌向这里。它位于银河系尘埃带背后，由矩尺座与半人马座一带的多个星系团共同构成，并不是单一天体。', [['距离', '约 2.2 亿光年'], ['方向', '矩尺座–半人马座']]),
  ('shapley', '沙普利超星系团', '近域最重的超团', (311.5, 30.7, 203), 26, [24.6, 25.8], 64, '近邻宇宙中物质最密集的地方，二十多个富星系团挤在一起。它与巨引源在同一方向上，共同牵引着本星系群。', [['距离', '约 6.5 亿光年'], ['红移', 'z ≈ 0.046']]),
  ('perseuspisces', '英仙–双鱼超团', '近域最长的链条之一', (135, -24, 74), 32, [24.2, 25.4], 62, '从英仙座延伸到双鱼座、长约 3 亿光年的星系链，与我们之间隔着一片空洞。在流线图中，它是拉尼亚凯亚之外另一个明显的汇聚中心。', [['距离', '约 2.5 亿光年'], ['长度', '约 3 亿光年']]),
  ('hercules_sc', '武仙座超团', '双团核心', (31, 46, 155), 28, [24.6, 25.6], 46, '包含武仙座星系团与阿贝尔 2147、2152 等，向北与 CfA2 长城相接。', [['距离', '约 5 亿光年']]),
  ('coma_sc', '后发座超团', 'CfA2 长城中心', (55, 82, 101), 20, [24.4, 25.3], 44, '由后发座与狮子座两个富星系团及其间的纤维组成，几乎正对北银极方向，因此受银河系尘埃影响很小。', [['距离', '约 3.3 亿光年']]),
  ('cfa2', 'CfA2 长城', '第一道被发现的长城', (30, 68, 112), 70, [24.8, 25.9], 52, '1989 年盖勒与修兹劳在红移巡天切片中发现的巨大星系薄片：长约 5 亿光年，厚度却只有约 1600 万光年。它让人们第一次看到宇宙的“泡沫”结构。', [['长度', '约 5 亿光年'], ['发现', '1989 年，CfA 红移巡天']]),
- ('sdsswall', '斯隆长城', 'SDSS 巡天发现', (268, 61, 320), 140, [25.3, 26.5], 60, '2003 年在斯隆数字巡天中发现，跨度约 14 亿光年，由数个超团首尾相连而成。它不是引力束缚的整体，未来会被宇宙膨胀撕开。', [['长度', '约 13.7 亿光年'], ['红移', 'z ≈ 0.073'], ['发现', '2003 年，Gott 等']]),
+ ('sloan-great-wall', '斯隆长城', 'SDSS 巡天发现', (268, 61, 320), 140, [25.3, 26.5], 60, '2003 年在斯隆数字巡天中发现，跨度约 14 亿光年，由数个超团首尾相连而成。它不是引力束缚的整体，未来会被宇宙膨胀撕开。', [['长度', '约 14 亿光年'], ['红移', 'z ≈ 0.073'], ['发现', '2003 年，Gott 等']]),
  ('southpolewall', '南极长城', '藏在银河背后', (303.5, -28, 165), 90, [25.0, 26.0], 42, '2020 年由宇宙流重建发现，跨度约 14 亿光年，离我们最近处只有约 5 亿光年。因为大部分位于银河系遮挡区后面，此前一直没有被注意到。', [['跨度', '约 13.7 亿光年'], ['发现', '2020 年，Pomarède 等']]),
  ('bosswall', 'BOSS 长城', 'z ≈ 0.47', (155.5, 56, 1870), 220, [25.8, 26.7], 40, '2016 年在重子振荡光谱巡天（BOSS）数据中发现的超团复合体，跨度超过 10 亿光年，含有八百多个大质量星系。', [['跨度', '约 12 亿光年'], ['红移', 'z ≈ 0.47']]),
  ('hcbwall', '武仙–北冕座长城', '是否存在有争议', (65, 50, 5650), 1400, [26.3, 27.1], 38, '2013 年根据伽马射线暴的聚集提出，若属实跨度可达约 100 亿光年，将挑战宇宙学原理。但样本只有几十个事件，不少分析认为这可能只是统计涨落或选择效应。', [['红移', 'z ≈ 1.6–2.1'], ['状态', '有争议，尚未得到独立确认']]),
@@ -221,9 +237,10 @@ FAR = [
  ('j0100', 'J0100+2802', '早期超亮类星体', 15.0543, 28.0405, 6.327, 'quasar', 28, '大爆炸后约 9 亿年就已拥有 100 亿倍太阳质量的黑洞，是早期宇宙最亮的类星体之一。'),
  ('ulas1120', 'ULAS J1120+0641', '首个 z>7 类星体', 170.0062, 6.6901, 7.085, 'quasar', 46, '2011 年发现时是最远的类星体。它的光谱显示周围的氢气仍有部分处于中性——宇宙当时还没有完全再电离。'),
  ('j1342', 'J1342+0928', '8 亿倍太阳质量黑洞', 205.5337, 9.4773, 7.54, 'quasar', 34, '宇宙年龄只有约 6.9 亿年时就已存在的 8 亿倍太阳质量黑洞，挑战黑洞的成长速度。'),
- ('j0313', 'J0313−1806', '最远的亮类星体之一', 48.4327, -18.1101, 7.642, 'quasar', 44, '已知最遥远的明亮类星体，黑洞约 16 亿倍太阳质量，正以约五分之一光速向外吹出强风。'),
- ('earendel', '埃兰德尔', '已知最远的单颗恒星', 24.3469, -8.4644, 5.926, 'galaxy', 46, '借助星系团的引力透镜放大数千倍才被看见的恒星（或双星、星团），光走了约 129 亿年。名字取自古英语“晨星”。'),
- ('grb090423', 'GRB 090423', '伽马射线暴', 148.8887, 18.1494, 8.2, 'burst', 28, '2009 年 4 月 23 日持续约 10 秒的爆发，来自宇宙约 6.3 亿岁时一颗大质量恒星的死亡。'),
+ ('j0313', 'J0313−1806', 'z = 7.64', 48.4327, -18.1101, 7.642, 'quasar', 44, '2021 年发现时是最远的类星体，黑洞约 16 亿倍太阳质量，正以约五分之一光速向外吹出强风。'),
+ ('j1504', 'J1504+6252', '最远的类星体', 226.2179, 62.8734, 8.129, 'quasar', 52, '欧几里得望远镜发现、2026 年 11 月公布的现纪录保持者。宇宙只有约 6.3 亿岁时，它的黑洞已有约 3.6 亿倍太阳质量。'),
+ ('earendel', '埃兰德尔', '已知最远的单颗恒星', 24.3469, -8.4644, 5.926, 'galaxy', 46, '借助星系团的引力透镜放大数千倍才被看见的恒星（或双星、星团），光走了约 128 亿年。名字取自古英语“晨星”。'),
+ ('grb090423', 'GRB 090423', '伽马射线暴', 148.8887, 18.1494, 8.2, 'burst', 28, '2009 年 4 月 23 日持续约 10 秒的爆发，来自宇宙约 6.2 亿岁时一颗大质量恒星的死亡。'),
  ('gnz11', 'GN-z11', '哈勃时代的纪录', 189.1061, 62.2421, 10.603, 'galaxy', 54, '2016 年由哈勃望远镜发现，保持最远星系纪录多年；韦布望远镜后来在其中发现了可能的活动黑洞和异常丰富的氮。'),
  ('ghz2', 'GHZ2', 'GLASS-z12', 3.4990, -30.3248, 12.34, 'galaxy', 34, '韦布早期发现的明亮星系，光谱中有很强的氮、碳、氧发射线，说明宇宙 3.6 亿岁时已有几代恒星。'),
  ('jadesz13', 'JADES-GS-z13-0', 'z = 13.2', 53.1498, -27.7765, 13.20, 'galaxy', 32, '2022 年确认的星系，几乎不含重元素；其中的恒星总质量只有约一亿倍太阳质量。'),
@@ -235,20 +252,20 @@ LB = np.concatenate([[0], np.cumsum((_e[1:] + _e[:-1]) / 2 * np.diff(_z))]) * 97
 
 
 def targets():
-    P2 = np.load(RAW / '2mrs_pos.npz', allow_pickle=True); out = []; f4 = lambda d: f'{ly(d)}（{d:.4g} Mpc）'
+    P2 = np.load(RAW / '2mrs_pos.npz', allow_pickle=True); out = []; f4 = lambda d: f'{ly(d)}（{sig(d)} Mpc）'
     for c in CL:
         id_, n, sub, ra, dec, z, R, pr, desc = c[:9]; u = unit(ra, dec); D = c[9] if len(c) > 9 else float(comoving(cosmological_z(np.array(z), u))); m = []
         if len(c) <= 9 and z < .05:
             m = np.flatnonzero((P2['n'] @ u > np.cos(1.3 / D)) & (np.abs(P2['v'] - z * C) < 1300)); D = float(np.median(P2['r'][m])) if len(m) > 4 else D
         lb = float(np.interp(z, _z, LB)); far = z > .1
-        out.append(dict(id=id_, n=n, sub=sub, k='cluster', p=r3(u * D), R=R, show=[25.2, 26.6] if far else [24.0, 25.6] if z > .025 else [23.4, 25.2], pr=pr, desc=desc, facts=[['共动距离', f4(D)], ['红移', f'z = {z:g}']] + ([['光行时间', f'{lb * 10:.3g} 亿年']] if z > .02 else [])))
+        out.append(dict(id=id_, n=n, en=EN.get(id_, n), sub=sub, k='cluster', p=r3(u * D), R=R, show=[25.2, 26.6] if far else [24.0, 25.6] if z > .025 else [23.4, 25.2], pr=pr, desc=desc, facts=[['共动距离', f4(D)], ['红移', f'z = {z:g}']] + ([['光行时间', f'{sig(lb * 10)} 亿年']] if z > .02 else [])))
         if z < .05: print(f'  {n} D={D:.1f} n={len(m)}', end='')
     for id_, n, sub, (l, b, D), R, show, pr, desc, facts in ST:
-        out.append(dict(id=id_, n=n, sub=sub, k='void' if 'void' in id_ else 'structure', p=r3(lb_unit(l, b) * D), R=R, show=show, pr=pr, desc=desc, facts=facts))
+        out.append(dict(id=id_, n=n, en=EN.get(id_, n), sub=sub, k='void' if 'void' in id_ else 'structure', p=r3(lb_unit(l, b) * D), R=R, show=show, pr=pr, desc=desc, facts=facts))
     for id_, n, sub, ra, dec, z, k, pr, desc in FAR:
         D = float(comoving(z)); lb = float(np.interp(z, _z, LB)); age = 13.787 - lb
-        out.append(dict(id=id_, n=n, sub=sub, k=k, p=r3(unit(ra, dec) * D), R=1.5, show=[24.9, 26.6] if z < .2 else [25.6, 27.2] if z < 5 else [26.0, 27.3], pr=pr, desc=desc,
-                        facts=[['红移', f'z = {z:g}'], ['共动距离', ly(D)], ['光行时间', f'{lb * 10:.4g} 亿年'], ['当时宇宙年龄', f'{age * 10:.3g} 亿年']]))
+        out.append(dict(id=id_, n=n, en=EN.get(id_, n), sub=sub, k=k, p=r3(unit(ra, dec) * D), R=1.5, show=[24.9, 26.6] if z < .2 else [25.6, 27.2] if z < 5 else [26.0, 27.3], pr=pr, desc=desc,
+                        facts=[['红移', f'z = {z:g}'], ['共动距离', ly(D)], ['光行时间', f'{sig(lb * 10, 4)} 亿年'], ['当时宇宙年龄', f'{sig(age * 10)} 亿年']]))
 
     json.dump(out, open(DATA / 'galaxies_targets.json', 'w'), ensure_ascii=False, separators=(',', ':')); print('\n目标', len(out), (DATA / 'galaxies_targets.json').stat().st_size)
 

@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { MPC, KPC, clamp, smoothstep } from '../core/frames.js';
 import { POINT, SPRITE } from '../core/glsl.js';
 import { GalaxyVolume, discNormal, majorAxis } from '../galaxy/GalaxyVolume.js';
-import { SpriteQuads } from '../galaxy/SpriteQuads.js';
+import { SpriteQuads, farMag } from '../galaxy/SpriteQuads.js';
 
 const CELL = { E: 0, S0: 1, Sa: 2, Sab: 6, Sb: 4, Sbc: 7, Sc: 8, Scd: 11, SBb: 5, SBc: 9, Irr: 13 };
 const MW = [8.178, 0, 0], MAXVOL = 4;
@@ -116,25 +116,34 @@ void main(){vec4 v=modelViewMatrix*vec4(position,1.);float D=length(v.xyz),t=aC.
     for (let i = 0; i < act.length && i < MAXVOL; i++) if (i === 0 || act[i].px > 90 * pr) act[i].want = smoothstep(44, 80, act[i].px / pr);
     const mw = this.engine.layer('milkyway'), mwOn = mw?.ready && mw.enabled ? mw.fade * smoothstep(22, 45, this.mw.px / pr) : 0;
     q.begin();
-    const d = Math.max(f.d / KPC, 1), zoom = smoothstep(21.6, 22.1, f.logD) * (1 - 0.75 * smoothstep(22.7, 23.4, f.logD)), draw = (g) => {
+    const d = Math.max(f.d / KPC, 1), zoom = smoothstep(21.6, 22.1, f.logD) * (1 - 0.75 * smoothstep(22.7, 23.4, f.logD)), mag = farMag(f.logD), draw = (g) => {
       const v = this.#volume(g, f, cam); if (g === this.guest) { this.guestFade = v; return; }
       // 远观时把主要星系略放大（软下限），保证能认出旋涡形态；近处为真实大小
-      const min = Math.max(2.6, (g.floor ?? 0) * zoom) * pr, big = Math.hypot(1, min / g.px), px = g.px * big, cue = clamp((d / g.D) * 2.2, 0.14, 1), boost = 1.15 + 1.5 * (1 - smoothstep(14, 70, px / pr));
+      const min = Math.max(2.6, (g.floor ?? 0) * zoom) * pr, big = Math.hypot(mag, min / g.px), px = g.px * big, cue = clamp((d / g.D) * 2.2, 0.14, 1), boost = 1.15 + 1.5 * (1 - smoothstep(14, 70, px / pr));
       q.add(g.x, g.y, g.z, g.R * big, g.n, g.cell, (1 - v) * g.gain * this.fade * boost * cue * (g === this.mw ? 1 - mwOn : 1), g.tint);
     };
     for (const g of this.heroes) draw(g); draw(this.mw); if (this.guest) draw(this.guest); q.end();
   }
   #volume(g, f, cam) {
     if (!g.params) return 0;
-    if (g.want > 0 && !g.vol) { g.vol = new GalaxyVolume(g.params); this.root.add(g.vol.object); g.volFade = 0; }
+    if (g.want > 0 && !g.vol) { this.#evict(); g.vol = new GalaxyVolume(g.params); this.root.add(g.vol.object); g.volFade = 0; g.used = this.frameNo; }
     if (!g.vol) return 0;
     const k = 1 - Math.exp(-f.dt * 4); g.volFade += (g.want - g.volFade) * (Math.abs(g.want - g.volFade) < 0.004 ? 1 : k); if (g.want > 0) g.used = this.frameNo;
     g.vol.update(f, cam, this.v.set(g.x, g.y, g.z), g.volFade * this.fade);
-    if (g.volFade < 0.003 && this.frameNo - g.used > 240) this.#drop(g);
     return g.volFade;
   }
+  // 最近用过的 6 个体渲染留在显存里，来回看时不必重建
+  #evict() {
+    let n = 0, old = null; for (const g of this.guest ? [...this.heroes, this.guest] : this.heroes) if (g.vol) { n++; if (g.volFade < 0.003 && (!old || g.used < old.used)) old = g; }
+    if (n >= 6 && old) this.#drop(old);
+  }
   #drop(g) { if (g?.vol) { this.root.remove(g.vol.object); g.vol.dispose(); g.vol = null; g.volFade = 0; } }
-  prepass(r, f, cam) { for (const g of this.heroes) if (g.vol) g.vol.prepass(r, f, cam); if (this.guest?.vol) this.guest.vol.prepass(r, f, cam); }
+  prepass(r, f, cam) {
+    // 屏幕上最大的一个用全质量，其余降低分辨率与步数
+    const lo = this.lo ??= { quality: { mode: 'low', scale: 0.45, points: 1 } }; lo.w = f.w; lo.h = f.h; lo.pr = f.pr; lo.focal = f.focal; lo.quality.points = f.quality.points;
+    for (const g of this.act) if (g.vol) g.vol.prepass(r, g === this.act[0] ? f : lo, cam);
+    for (const g of this.heroes) if (g.vol && g.volFade > 0.003 && !this.act.includes(g)) g.vol.prepass(r, lo, cam);
+  }
 
   targets() {
     const out = [], near = (p, k) => (f) => { const c = f.cam; return Math.hypot(p[0] - c[0], p[1] - c[1], p[2] - c[2]) < k * Math.max(f.d, 0.25 * MPC); };

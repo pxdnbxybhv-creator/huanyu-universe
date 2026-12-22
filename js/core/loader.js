@@ -2,9 +2,15 @@
 import * as THREE from 'three';
 
 const BASE = new URL('../../', import.meta.url);
+const BMP = { imageOrientation: 'flipY', premultiplyAlpha: 'none', colorSpaceConversion: 'none' };
+// 较旧的 Safari 会悄悄忽略 imageOrientation，结果地球上下颠倒；用一张 1×2 的图实测一次
+const FLIPS = (async () => { try {
+  const c = document.createElement('canvas'); c.width = 1; c.height = 2; const x = c.getContext('2d'); x.fillStyle = '#f00'; x.fillRect(0, 0, 1, 1); x.fillStyle = '#00f'; x.fillRect(0, 1, 1, 1);
+  const i = await createImageBitmap(await new Promise((r) => c.toBlob(r)), BMP); x.drawImage(i, 0, 0); i.close?.(); return x.getImageData(0, 0, 1, 1).data[2] > 128;
+} catch { return false; } })();
 
 export class Loader {
-  constructor() { this.items = new Map(); this.onprogress = null; this.tex = new THREE.ImageBitmapLoader(); }
+  constructor() { this.items = new Map(); this.texs = new Map(); this.onprogress = null; this.tex = new THREE.ImageBitmapLoader(); }
 
   #track(key, got, total, done) {
     this.items.set(key, { got, total, done });
@@ -39,17 +45,23 @@ export class Loader {
 
   async json(path) { return JSON.parse(new TextDecoder().decode(await this.bin(path))); }
 
-  /** 贴图。opts: {srgb=true, repeat=false, aniso=4, mipmaps=true} */
-  async texture(path, opts = {}) {
+  /** 贴图。opts: {srgb=true, repeat=false, aniso=4, mipmaps=true}；同一张图多个图层共用一份 */
+  texture(path, opts = {}) {
+    const k = path + JSON.stringify([opts.srgb, opts.repeat, opts.aniso, opts.mipmaps]);
+    if (!this.texs.has(k)) this.texs.set(k, this.#texture(path, opts).catch((e) => { this.texs.delete(k); throw e; }));
+    return this.texs.get(k);
+  }
+  async #texture(path, opts) {
     const { srgb = true, repeat = false, aniso = 4, mipmaps = true, sizeHint = 0 } = opts;
     const buf = await this.bin(path, sizeHint);
     const type = path.endsWith('.png') ? 'image/png' : path.endsWith('.webp') ? 'image/webp' : 'image/jpeg';
     const blob = new Blob([buf], { type });
     let img;
-    try { img = await createImageBitmap(blob, { imageOrientation: 'flipY', premultiplyAlpha: 'none', colorSpaceConversion: 'none' }); }
-    catch { img = null; }
+    try { img = (await FLIPS) ? await createImageBitmap(blob, BMP) : null; } catch { img = null; }
     let t;
-    if (img) { t = new THREE.Texture(img); t.flipY = false; }
+    if (img) { // 上传后立即释放解码位图（8K 一张就是 128 MB）
+      t = new THREE.Texture(img); t.flipY = false; const size = { width: img.width, height: img.height }; t.onUpdate = () => { t.onUpdate = null; t.source.data = size; img.close(); };
+    }
     else {
       const el = new Image(); el.src = URL.createObjectURL(blob); await el.decode(); URL.revokeObjectURL(el.src);
       t = new THREE.Texture(el);

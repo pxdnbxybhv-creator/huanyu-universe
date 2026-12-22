@@ -34,12 +34,15 @@ export class Settings {
   render() {
     const e = this.e, app = this.app, by = new Map(), top = this.el.parentElement?.scrollTop ?? 0;
     for (const o of e.options) if (!inBar(o) && (!o.needs || e.layer(o.layer)?.values[o.needs])) (by.get(o.layer) ?? by.set(o.layer, []).get(o.layer)).push(o);
-    const fs = document.documentElement, canFs = !!(document.fullscreenEnabled || document.webkitFullscreenEnabled) && !navigator.standalone;
+    const fs = document.documentElement, alone = navigator.standalone || matchMedia('(display-mode: standalone),(display-mode: fullscreen)').matches;
+    // iPad 网页全屏会与下滑手势冲突，左上角还有系统按钮：改为建议添加到主屏幕
+    const ios = navigator.maxTouchPoints > 1 && /iPad|iPhone|Macintosh/.test(navigator.userAgent), canFs = !!(document.fullscreenEnabled || document.webkitFullscreenEnabled) && !alone && !ios;
     this.el.replaceChildren(
       group('画面', this.quality(),
         toggle('天体名称', () => e.labels.enabled, (v) => { e.labels.enabled = v; store.set('labels', v ? '1' : '0'); }),
         toggle('缓慢自转', () => app.spin, (v) => app.setSpin(v)),
         canFs ? toggle('全屏', () => !!(document.fullscreenElement || document.webkitFullscreenElement), (v) => { try { const r = v ? (fs.requestFullscreen ?? fs.webkitRequestFullscreen).call(fs) : (document.exitFullscreen ?? document.webkitExitFullscreen).call(document); r?.catch?.(() => {}); } catch { /* 不支持就算了 */ } }) : null,
+        ios && !alone ? h('div.set.flat', null, h('span', null, '想要全屏观看', h('small', null, '点 Safari 的分享按钮，选“添加到主屏幕”，再从主屏幕打开'))) : null,
         link('隐藏界面，只看宇宙', () => app.setImmersive(true))),
       ...['solar', 'stars', 'milkyway', 'localgroup', 'galaxies', 'cosmicweb', 'horizon', ...by.keys()].filter((l, i, a) => by.has(l) && a.indexOf(l) === i).map((l) =>
         group(LAYER_NAME[l] ?? l, by.get(l).map((o) => (o.type === 'range' ? range(o, (v) => e.setOption(l, o.key, v)) : toggle(o.label, () => e.layer(l)?.values[o.key], (v) => { e.setOption(l, o.key, v); if (by.get(l).some((x) => x.needs === o.key) || e.options.some((x) => x.layer === l && x.needs === o.key)) this.render(); }, o.hint))))),

@@ -52,7 +52,7 @@ export class Intro {
   /** 开场构图：地球的弧线从画面下缘升起 */
   stage() {
     const e = this.e, c = e.cam, t = e.targets.get('earth'); if (!t || this.app.skipIntro) return;
-    c.target = t; c.logD = Math.max(7.25, c.minLogD(t)); c.yaw = this.app.nav.view(t, { sun: 0.85 }).yaw; c.pitch = 0; c.pan = [0, 0, 0]; c.update(0, e.jd);
+    c.target = t; c.logD = Math.max(7.25, c.minLogD(t)); c.yaw = (t.approach?.(e.jd) ?? this.app.nav.view(t, { sun: 0.85 })).yaw ?? c.yaw; c.pitch = 0; c.pan = [0, 0, 0]; c.update(0, e.jd);
     c.panBy(0, (e.aspect < 1 ? 1.12 : 1.26) * Math.tan((e.fov * Math.PI) / 360)); this.app.spinTo(0.012);
   }
   enter(mode) {

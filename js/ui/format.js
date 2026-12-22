@@ -15,6 +15,7 @@ export function cn(x) {
 const join = (n, u) => (/[万亿]$/.test(n) ? n + u : n + ' ' + u);
 
 export function dist(m) {
+  if (m < 999.5) return `${Math.round(m)} 米`;
   if (m < 9.9995e6) return join(sig3(m / 1e3), '千米');
   if (m < 0.5 * AU) return sig3(m / 1e7) + ' 万千米';
   if (m < 0.5 * LY) return join(cn(m / AU), '天文单位');
@@ -29,7 +30,7 @@ export function duration(s) {
   return join(cn(s / YEAR), '年');
 }
 
-const UNITS = [[1e3, '千米'], [1e7, '万千米'], [1e11, '亿千米'], [AU, '天文单位'], [1e4 * AU, '万天文单位'], [LY, '光年'], [1e4 * LY, '万光年'], [1e8 * LY, '亿光年']];
+const UNITS = [[1, '米'], [1e3, '千米'], [1e7, '万千米'], [1e11, '亿千米'], [AU, '天文单位'], [1e4 * AU, '万天文单位'], [LY, '光年'], [1e4 * LY, '万光年'], [1e8 * LY, '亿光年']];
 /** 地图式比例尺：给定每像素多少米与最大像素宽，返回 {label, px} */
 export function scaleBar(mpp, maxPx) {
   const L = mpp * maxPx; let u = UNITS[0];

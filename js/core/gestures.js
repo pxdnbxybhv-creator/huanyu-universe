@@ -6,9 +6,15 @@ export class Gestures {
     el.style.touchAction = 'none';
     const on = (t, f, o) => el.addEventListener(t, f, o);
     on('pointerdown', (e) => this.down(e)); on('pointermove', (e) => this.move(e));
-    for (const t of ['pointerup', 'pointercancel']) on(t, (e) => this.up(e));
+    for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) on(t, (e) => this.up(e));
+    document.addEventListener('visibilitychange', () => { if (document.hidden) { this.pts.clear(); cam.held = false; cam.stopInertia(); } });
     on('wheel', (e) => this.wheel(e), { passive: false });
-    for (const t of ['gesturestart', 'gesturechange', 'gestureend']) document.addEventListener(t, (e) => e.preventDefault(), { passive: false });
+    // Safari 专有的 gesture* 事件：阻止页面缩放；触控板的双指张合也只走这里（没有触点，也没有 ctrl+wheel）
+    for (const t of ['gesturestart', 'gesturechange', 'gestureend']) document.addEventListener(t, (e) => {
+      e.preventDefault(); if (t === 'gestureend' || !(e.scale > 0)) return;
+      if (t === 'gesturechange' && this.enabled && !this.pts.size && e.target === el) { cb.interrupt?.(); cam.cancel(); cam.logD -= Math.log10(e.scale / this.gs) * 1.55; }
+      this.gs = e.scale;
+    }, { passive: false });
     on('contextmenu', (e) => e.preventDefault());
     addEventListener('keydown', (e) => this.key(e));
   }
@@ -21,10 +27,11 @@ export class Gestures {
   down(e) {
     if (!this.enabled) return;
     try { this.el.setPointerCapture(e.pointerId); } catch { /* 合成事件没有真实指针 */ }
-    this.pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (e.isPrimary) for (const [id, p] of this.pts) if (p.type === e.pointerType) this.pts.delete(id);   // 系统手势偷走 pointerup 时会留下“幽灵手指”
+    this.pts.set(e.pointerId, { x: e.clientX, y: e.clientY, type: e.pointerType });
     this.cam.held = true; this.cb.interrupt?.();
     if (this.pts.size === 1) { this.start = { x: e.clientX, y: e.clientY, t: performance.now(), moved: false }; this.tm = performance.now(); this.wasFlying = !!this.cam.flight; }
-    else if (this.pts.size === 2) { this.take(); this.start.moved = true; this.p = this.pair(); this.twist = 0; this.tm = performance.now(); }
+    else if (this.pts.size === 2) { this.take(); this.start.moved = true; this.p = this.pair(); this.twist = 0; this.tm = this.tv = performance.now(); this.dz = 0; }
   }
   move(e) {
     const q = this.pts.get(e.pointerId); if (!q) return;
@@ -42,7 +49,8 @@ export class Gestures {
     } else if (this.pts.size === 2) {
       const p = this.pair(), o = this.p, k = this.k(); this.p = p;
       const dz = -Math.log10(p.r / o.r) * 1.55;
-      c.logD += dz; c.vz = c.vz * 0.6 + (dz / dt) * 0.4;
+      c.logD += dz; this.dz += dz;                              // 两指的 move 在同一帧里先后到达，单看一次的 dt≈0 会把惯性高估数倍
+      if (now - this.tv > 7) { c.vz = c.vz * 0.6 + (this.dz / ((now - this.tv) / 1000)) * 0.4; this.dz = 0; this.tv = now; }
       c.panBy((p.cx - o.cx) * k * 0.3, (p.cy - o.cy) * k * 0.3);
       let da = p.a - o.a; da -= 2 * Math.PI * Math.round(da / (2 * Math.PI)); this.twist += da;
       if (Math.abs(this.twist) > 0.22) c.roll += da;

@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { MPC, KPC, clamp, smoothstep, redshiftAt, lookbackGyr } from '../core/frames.js';
 import { POINT, SPRITE } from '../core/glsl.js';
-import { SpriteQuads, SPRITE_VERT, SPRITE_FRAG, readBin, unquant } from '../galaxy/SpriteQuads.js';
+import { SpriteQuads, SPRITE_VERT, SPRITE_FRAG, farMag, readBin, unquant } from '../galaxy/SpriteQuads.js';
 
 const CAT = ['', 'NGC ', 'IC ', 'UGC ', 'M', 'UGCA '];
 const lyStr = (mpc) => { const v = mpc * 3.26156e6; return v >= 1e8 ? `${(v / 1e8).toPrecision(3)} 亿光年` : `${Math.round(v / 1e4)} 万光年`; };
@@ -40,14 +40,15 @@ export default class Galaxies {
     this.engine = engine; const L = engine.loader;
     const [buf, atlas, tg, heroes] = await Promise.all([L.bin('data/galaxies_2mrs.bin', 697000), L.texture('textures/galaxies_atlas.jpg', { srgb: false, sizeHint: 160000 }), L.json('data/galaxies_targets.json'), L.json('data/localgroup_heroes.json')]);
     atlas.minFilter = THREE.LinearMipmapLinearFilter; this.atlas = atlas; this.tg = tg;
-    this.#build2mrs(readBin(buf), heroes);
+    this.#build2mrs(readBin(buf), heroes); this.#buildVoids(tg.filter((t) => t.k === 'void'));
     // 其余数据后台加载，不挡住首屏
     this.later = (async () => {
       await new Promise((r) => setTimeout(r, 50));
+      const idle = () => new Promise((r) => setTimeout(r, 30));              // 分段执行，给手势留出响应时间
       await L.bin('data/galaxies_flow.bin', 693000).then((b) => this.#buildFlow(readBin(b)));
-      this.sdss = await L.bin('data/galaxies_sdss.bin', 5484000).then((b) => this.#buildSdss(readBin(b)));
-      this.boss = await L.bin('data/galaxies_boss.bin', 3221000).then((b) => this.#buildSdss(readBin(b)));
-      await L.bin('data/galaxies_qso.bin', 1750000).then((b) => this.#buildQso(readBin(b)));
+      await idle(); this.sdss = await L.bin('data/galaxies_sdss.bin', 5484000).then((b) => this.#buildSdss(readBin(b)));
+      await idle(); this.boss = await L.bin('data/galaxies_boss.bin', 3221000).then((b) => this.#buildSdss(readBin(b)));
+      await idle(); await L.bin('data/galaxies_qso.bin', 1750000).then((b) => this.#buildQso(readBin(b)));
     })().catch((e) => console.error('巡天数据加载失败', e));
   }
 
@@ -71,17 +72,17 @@ export default class Galaxies {
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('aN', new THREE.BufferAttribute(N, 4, true)); g.setAttribute('aA', new THREE.BufferAttribute(A, 4)); g.setAttribute('aB', new THREE.BufferAttribute(B, 4));
-    this.u2 = { atlas: { value: this.atlas }, fade: { value: 1 }, focal: { value: 1 }, pr: { value: 1 }, dref: { value: 1 }, gain: { value: 1 }, hero: { value: 1 }, big: { value: 40 }, small: { value: 1 }, ex: { value: new Float32Array(NB).fill(1) } };
+    this.u2 = { atlas: { value: this.atlas }, fade: { value: 1 }, focal: { value: 1 }, pr: { value: 1 }, dref: { value: 1 }, gain: { value: 1 }, hero: { value: 1 }, big: { value: 40 }, small: { value: 1 }, mag: { value: 1 }, ex: { value: new Float32Array(NB).fill(1) } };
     const m = new THREE.ShaderMaterial({
       ...add, uniforms: this.u2,
       vertexShader: `${SPRITE_VERT}${POINT}${EXPO}
-in vec4 aN,aA,aB;uniform float fade,focal,pr,dref,gain,hero,big,small;out vec4 vM;out vec3 vE,vC;out float vCell,vMix;
+in vec4 aN,aA,aB;uniform float fade,focal,pr,dref,gain,hero,big,small,mag;out vec4 vM;out vec3 vE,vC;out float vCell,vMix;
 vec3 typeColor(float t){ // t=-6..11：红序（椭圆/透镜）→ 蓝云（晚型旋涡/不规则）
   vec3 a=vec3(1.,.70,.42),b=vec3(1.,.84,.64),c=vec3(.74,.84,1.),d=vec3(.52,.72,1.);
   return t<0.?mix(a,b,smoothstep(-4.,0.,t)*.5):t<4.?mix(mix(a,b,.6),c,t/4.):mix(c,d,clamp((t-4.)/5.,0.,1.));}
 void main(){
   vec4 v=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*v;float D=length(v.xyz),L=aA.z/255.,de=aA.w/255.;
-  float R=.0005*pow(300.,aA.y/255.),t=2.*R*focal/D;                  // 真实角直径（像素）
+  float R=.0005*mag*pow(300.,aA.y/255.),t=2.*R*focal/D;                  // 真实角直径（像素）
   float k=clamp(dref/D,.04,2.6);
   float lum=exp2((L-.62)*9.);                                         // 约 L^0.75
   float mn=pr*small*(1.15+1.35*clamp(lum,0.,2.6)*min(1.,k))*mix(.85,1.25,de);
@@ -105,6 +106,16 @@ void main(){vec2 v=vec2(gl_PointCoord.x*2.-1.,1.-gl_PointCoord.y*2.);float r=dot
     this.quads = new SpriteQuads(this.atlas, 72); this.root.parent.add(this.quads.mesh); this.near = []; this.scanT = 0;
   }
 
+  // 空洞的极淡轮廓（球面剪影，始终正对相机），属于“结构标注”
+  #buildVoids(v) {
+    const P = [], A = [], S = []; for (const t of v) for (let i = 0; i < 120; i++) for (const j of [i, i + 1]) { const a = (j / 120) * 6.28319; P.push(...t.p); A.push(Math.cos(a), Math.sin(a), t.R, i % 2); S.push(...t.show); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(P), 3)); g.setAttribute('aA', new THREE.BufferAttribute(new Float32Array(A), 4)); g.setAttribute('aS', new THREE.BufferAttribute(new Float32Array(S), 2));
+    this.uV = { fade: { value: 0 }, D: { value: 24 } };
+    this.voids = new THREE.LineSegments(g, new THREE.ShaderMaterial({ ...add, uniforms: this.uV, vertexShader: `in vec4 aA;in vec2 aS;uniform float fade,D;out float vA;
+void main(){vec4 c=modelViewMatrix*vec4(position,1.);float L=length(c.xyz),s=aA.z/L;float w=smoothstep(aS.x-.15,aS.x+.25,D)*(1.-smoothstep(aS.y-.25,aS.y+.1,D))*fade*(1.-aA.w);vA=.075*w;
+ if(s>.95||w<.01){gl_Position=vec4(2,2,2,1);return;}vec3 n=c.xyz/L,r=normalize(cross(vec3(0,1,0),n)),u=cross(n,r);gl_Position=projectionMatrix*vec4(c.xyz-n*aA.z*s+(r*aA.x+u*aA.y)*aA.z*sqrt(1.-s*s),1.);}`,
+      fragmentShader: `in float vA;out vec4 o;void main(){o=vec4(vec3(.55,.70,.95)*vA,1.);}` })); this.voids.frustumCulled = false; this.root.add(this.voids);
+  }
   #cloud(h, R, frag, vert, uniforms, colName, col) {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(unquant(h.pos, R), 3)); g.setAttribute(colName, new THREE.BufferAttribute(col, 2, true));
     const p = new THREE.Points(g, new THREE.ShaderMaterial({ ...add, uniforms, vertexShader: vert, fragmentShader: frag })); p.frustumCulled = false; p.visible = false; p.n = h.n; this.root.add(p); return p;
@@ -184,7 +195,7 @@ void main(){float e=clamp(w*.5+.6-abs(vX),0.,1.);
     // 2MRS：越退越远时让位给 SDSS，但保留近域的骨架
     this.p2.visible = this.on.tmrs; const lg = this.engine.layer('localgroup');
     u.fade.value = fade * (1 - 0.5 * smoothstep(25.9, 26.6, D)); u.focal.value = f.focal; u.pr.value = pr; u.dref.value = d; u.big.value = 34 * pr;
-    u.gain.value = 0.95; u.small.value = 1 - 0.30 * smoothstep(24.6, 25.8, D); u.hero.value = lg?.ready && lg.enabled ? 1 - smoothstep(0.1, 0.6, lg.fade) : 1;
+    u.gain.value = 0.95; u.mag.value = farMag(D); u.small.value = 1 - 0.30 * smoothstep(24.6, 25.8, D); u.hero.value = lg?.ready && lg.enabled ? 1 - smoothstep(0.1, 0.6, lg.fade) : 1;
     exposure(u.ex.value, this.h.hist, d, f.focal, 1.5 * pr * pr, 0.9, 0.55, 0.9, 1);
     this.p2.geometry.setDrawRange(0, Math.floor(this.n * Math.max(0.6, pts)));
     const sets = this.sets ??= [['sdss', 24.2, 24.95, 0.30, 0.62], ['boss', 24.9, 25.6, 0.34, 0.34]];
@@ -200,24 +211,25 @@ void main(){float e=clamp(w*.5+.6-abs(vX),0.,1.);
       const s = this.uF, v = fade * smoothstep(24.05, 24.35, D) * (1 - smoothstep(25.12, 25.48, D)); this.flow.visible = this.on.flow && v > 0.003;
       s.fade.value = v * 0.17; s.px.value.set(f.w * pr / 2, f.h * pr / 2); s.w.value = 1.05 * pr; s.t.value = f.t; s.dref.value = d;
     }
+    this.voids.visible = this.on.marks; this.uV.fade.value = fade; this.uV.D.value = D;
     this.#nearQuads(f, d);
   }
   // 屏幕上足够大的 2MRS 星系改用方片（点精灵有尺寸上限，且中心出屏会消失）
   #nearQuads(f, d) {
     const q = this.quads, r = this.root.position, x = r.x, y = r.y, z = r.z; q.begin();
     if (!this.on.tmrs || f.logD > 23.9) { q.end(); return; }
-    const P = this.P, foc = f.focal, thr = 25 * f.pr;
+    const P = this.P, foc = f.focal, thr = 25 * f.pr, mag = farMag(f.logD);
     if (f.t > this.scanT) {
       this.scanT = f.t + 0.12; const near = this.near; near.length = 0;
-      for (let i = 0, k = 0; i < this.n; i++, k += 3) { const a = P[k] + x, b = P[k + 1] + y, c = P[k + 2] + z, D2 = a * a + b * b + c * c, t = 0.002 * this.Rk[i] * foc; if (t * t > thr * thr * 0.7 * D2) near.push(i); }
+      for (let i = 0, k = 0; i < this.n; i++, k += 3) { const a = P[k] + x, b = P[k + 1] + y, c = P[k + 2] + z, D2 = a * a + b * b + c * c, t = 0.002 * mag * this.Rk[i] * foc; if (t * t > thr * thr * 0.7 * D2) near.push(i); }
       if (near.length > 72) near.sort((a, b) => this.Rk[b] - this.Rk[a]);
     }
     const guest = this.engine.layer('localgroup')?.guestIndex ?? -1, gf = this.engine.layer('localgroup')?.guestFade ?? 0, hero = this.u2.hero.value;
     for (const i of this.near) {
-      const k = i * 3, a = P[k] + x, b = P[k + 1] + y, c = P[k + 2] + z, D = Math.sqrt(a * a + b * b + c * c), t = (0.002 * this.Rk[i] * foc) / D;
+      const k = i * 3, a = P[k] + x, b = P[k + 1] + y, c = P[k + 2] + z, D = Math.sqrt(a * a + b * b + c * c), t = (0.002 * mag * this.Rk[i] * foc) / D;
       let g = smoothstep(thr, thr * 1.36, t) * 1.15 * this.fade * (this.N[i * 4 + 3] ? hero : 1); if (i === guest) g *= 1 - gf;
       this.nv ??= [0, 0, 0]; for (let j = 0; j < 3; j++) this.nv[j] = this.N[i * 4 + j] / 127;
-      q.add(a, b, c, this.Rk[i] / 1e3, this.nv, this.h.cell[i], g, null);
+      q.add(a, b, c, (mag * this.Rk[i]) / 1e3, this.nv, this.h.cell[i], g, null);
     }
     q.end();
   }
@@ -227,7 +239,7 @@ void main(){float e=clamp(w*.5+.6-abs(vX),0.,1.);
     const vis = () => this.on.marks;
     return this.tg.map((t) => {
       const p = t.p.map((v) => v * MPC), big = t.k === 'structure' || t.k === 'void', R = t.R * MPC, kpc = t.k === 'galaxy' || t.k === 'quasar' || t.k === 'burst';
-      return { id: t.id, name: t.n, sub: t.sub, alias: [t.sub, t.id], kind: t.k, pos: p, radius: kpc ? 20 * KPC : big ? R * 0.04 : R * 0.12, minD: kpc ? 30 * MPC : R * (big ? 0.5 : 0.35), viewLogD: kpc ? 25.7 : Math.log10(R * (big ? 3.4 : 5)), show: t.show, priority: t.pr, visible: vis, desc: t.desc, facts: t.facts, origin: 'observed' };
+      return { id: t.id, name: t.n, en: t.en, sub: t.sub, alias: [t.sub, t.id], kind: t.k, pos: p, radius: kpc ? 20 * KPC : big ? R * 0.04 : R * 0.12, minD: kpc ? 30 * MPC : R * (big ? 0.5 : 0.35), viewLogD: kpc ? 25.7 : Math.log10(R * (big ? 3.4 : 5)), show: t.show, priority: t.pr, visible: vis, desc: t.desc, facts: t.facts, origin: 'observed' };
     });
   }
   name(i) {

@@ -55,7 +55,7 @@ bias = lambda r, a, hi: np.minimum(np.maximum(r, .05), hi)**a       # 抽样权�
 
 if 'near' in what:
     x = load('A', '0.00'); r = dens(x, 256, .6); d = sample(r, x, 256)
-    i = pick(bias(d, .75, 14) / np.maximum(d / 40, 1)**.7, 1000000); pack(x[i] / 65536, code(d[i]), 'web_near.bin')
+    i = pick(bias(d, .9, 12) / np.maximum(d / 15, 1)**.95, 1000000); pack(x[i] / 65536, code(d[i]), 'web_near.bin')
 if 'vol' in what:
     # 三维密度场（对数编码）→ 灰度切片图集；网页端还原为 3D 纹理，中景/远景点云也由它抽样
     for n, sm, lo, dec, q in (('A', .55, .45, 2.6, 62), ('B', .6, .6, 1.9, 62)):
@@ -68,25 +68,36 @@ if 'vol' in what:
             for k in range(128): im[k // 16 * N:(k // 16 + 1) * N, k % 16 * N:(k % 16 + 1) * N] = (v[k + part * 128] * 255).round()   # 每片 [行=y, 列=z]，片号=x
             f = f'{ROOT}/textures/web_vol_{n.lower()}{part}.webp'; Image.fromarray(im, 'L').save(f, quality=q, method=5); e = np.asarray(Image.open(f).convert('L'), np.float32) - im
             print(f, os.path.getsize(f) / 1e6, 'MB  编码误差 rms', e.std(), '偏差', e.mean())
+@njit(cache=True)
+def subset(m, st, seed):
+    """与 cosmicweb.js 相同的 mulberry32：先 Fisher–Yates 打乱 m³ 个晶胞，再在每个 st³ 晶胞里随机取一个粒子（避免早期出现晶格纹）"""
+    M = np.uint64(0xffffffff); a = np.uint64(seed); n = m**3; out = np.arange(n); q = np.empty((n, 3), np.int64)
+    def step(a):
+        a = (a + np.uint64(0x6d2b79f5)) & M; t = ((a ^ (a >> np.uint64(15))) * (np.uint64(1) | a)) & M
+        t = ((t + (((t ^ (t >> np.uint64(7))) * (np.uint64(61) | t)) & M)) & M) ^ t
+        return a, float(t ^ (t >> np.uint64(14))) / 4294967296.0
+    for i in range(n - 1, 0, -1):
+        a, r = step(a); k = int(r * (i + 1)); t = out[i]; out[i] = out[k]; out[k] = t
+    for i in range(n):
+        a, r = step(a); o = int(r * st**3); c = out[i]
+        q[i, 0] = c // (m * m) * st + o // (st * st); q[i, 1] = c // m % m * st + o // st % st; q[i, 2] = c % m * st + o % st
+    return q
 if 'evo' in what:
-    zs = ['20.00', '10.50', '6.50', '4.30', '3.00', '2.05', '1.35', '0.80', '0.36', '0.00']
-    n, m = 256, 64; st = n // m; g = np.arange(m) * st + 1; I = (g[:, None, None] * n * n + g[None, :, None] * n + g[None, None, :]).ravel()
-    # 乱序：满周期 LCG 双射 idx = (a·i + c) mod 64³，JS 侧可重算，不必存索引
-    perm = (np.arange(m**3, dtype=np.int64) * 180005 + 98765) % m**3; assert len(np.unique(perm)) == m**3; I = I[perm]
-    ql = np.stack([I // (n * n), I // n % n, I % n], 1) / n
-    Dg = json.load(open(f'{D}/C_pk.json'))['snaps']; disp, dn = [], []
-    for z in ['49.00'] + zs:
+    import glob
+    Dg = json.load(open(f'{D}/C_pk.json')); n, Dg = Dg['np'], Dg['snaps']; st = 3; m = n // st; zs = sorted(Dg, key=float, reverse=True); SEED = 4242
+    q = subset(m, st, SEED); I = q[:, 0] * n * n + q[:, 1] * n + q[:, 2]; assert len(np.unique(I)) == m**3; ql = q / n; disp, dn = [], []
+    for z in zs:
         x = load('C', z); r = dens(x, 256, .6); dn.append(sample(r, x[I], 256)); u = x[I] / 65536. - ql; u -= np.round(u)
-        if disp: u -= np.round(u - disp[-1] * Dg[z]['D'] / prev * 1.0)
+        if disp: u -= np.round(u - disp[-1] * Dg[z]['D'] / prev)
         disp.append(u); prev = Dg[z]['D']; print(z, 'rms 位移 Mpc', u.std() * LC, '最大', np.abs(u).max() * LC)
+    for f in glob.glob(f'{OUT}/web_evo*'): os.remove(f)
     base = disp[-1]; S0 = np.abs(base).max() * 1.0001; b = np.round(base / S0 * 32767).astype('<i2'); base = b / 32767 * S0
-    meta = dict(L=LC, m=m, scale=float(S0), z=[], D=[], rs=[], off=(st and 1 / n), files=[])
-    b.tofile(f'{OUT}/web_evo_base.bin')
-    for k, z in enumerate(['49.00'] + zs):
-        f = f'web_evo_{k:02d}.bin'; Dz = 1.0 if z == '0.00' else Dg[z]['D']; res = disp[k] - base * Dz; rs = max(np.percentile(np.abs(res), 99.95), 1e-6)
+    meta = dict(L=LC, m=m, st=st, seed=SEED, scale=float(S0), z=[], D=[], rs=[], files=[]); b.tofile(f'{OUT}/web_evo_base.bin')
+    for k, z in enumerate(zs):                                                                 # 位移 = D(z)·ψ(z=0) + 残差(Int8)；第 4 字节为局域密度
+        f = f'web_evo_{k:02d}.bin'; Dz = Dg[z]['D']; res = disp[k] - base * Dz; rs = max(np.percentile(np.abs(res), 99.97), 1e-6)
         o = np.empty((len(res), 4), np.uint8); o[:, :3] = np.clip(np.round(res / rs * 127), -127, 127).astype(np.int8).view(np.uint8); o[:, 3] = np.clip(np.log10(np.maximum(dn[k], .1) / .1) / 4 * 255, 0, 255).round()
         o.tofile(f'{OUT}/{f}'); meta['z'].append(float(z)); meta['D'].append(float(Dz)); meta['rs'].append(float(rs)); meta['files'].append(f); print(f, '残差幅度 Mpc', rs * LC, '步长', rs * LC / 127)
-    json.dump(meta, open(f'{OUT}/web_evo.json', 'w'))
+    json.dump(meta, open(f'{OUT}/web_evo.json', 'w')); print('演化数据合计', sum(os.path.getsize(f) for f in glob.glob(f'{OUT}/web_evo*')) / 1e6, 'MB')
 if 'meta' in what:
     # 在盒 A 里找几个典型结构（节点/纤维/空洞/超团复合体），换算成以太阳为原点的世界坐标（Mpc）
     cx, sx, cy, sy, cz, sz = [f(t) for t in (.61, 1.13, .37) for f in (np.cos, np.sin)]

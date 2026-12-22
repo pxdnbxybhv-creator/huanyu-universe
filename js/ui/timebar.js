@@ -62,6 +62,7 @@ export class TimeBar {
     setIcon(this.play, this.playing ? 'pause' : 'play'); this.play.setAttribute('aria-label', this.playing ? '暂停' : '播放'); flag(this.panel, 'wait', r < 1);
   }
   frame(dt) {
+    const busy = !!(this.on && this.playing); if (this.busy !== busy) this.e.busy = this.busy = busy;       // 播放时不要进入省电隔帧
     if (!this.on || !this.playing || (this.e.layer('cosmicweb')?.evolveReady ?? 1) < 1) return;
     const { min, max } = this.oa, v = Math.min(+max, this.a + ((max - min) / 32) * dt * (0.45 + 1.1 * (this.a / max)));   // 早期放慢：变化最剧烈
     this.age(v); if (v >= max) this.playing = false;

@@ -20,7 +20,7 @@ export default class Solar {
   id = 'solar'; unit = AU;
   options = [
     { key: 'orbits', label: '轨道线', type: 'toggle', default: true, hint: '行星、卫星与矮行星的轨道' },
-    { key: 'small', label: '小行星与柯伊伯带', type: 'toggle', default: true, hint: '3.4 万颗有真实轨道根数的小天体（JPL 小天体数据库）' },
+    { key: 'small', label: '小行星与柯伊伯带', type: 'toggle', default: true, hint: '11 万颗有真实轨道根数的小天体（JPL 小天体数据库）' },
     { key: 'probes', label: '深空探测器', type: 'toggle', default: true, hint: '旅行者、先驱者、新视野号等的位置与航迹' },
     { key: 'helio', label: '日球层', type: 'toggle', default: true, hint: '太阳风与星际介质的分界面（示意形状）' },
     { key: 'oort', label: '奥尔特云', type: 'toggle', default: true, hint: '理论推测，尚未被直接观测到' },
@@ -29,14 +29,24 @@ export default class Solar {
   setOption(k, v) { this.on[k] = v; }
 
   async load(engine) {
-    const L = engine.loader; this.L = L; this.r = engine.renderer; this.bodies = []; this.by = {}; this.gap = 1; this.sunLOD = 0;
+    const L = engine.loader; this.L = L; this.r = engine.renderer; this.bodies = []; this.by = {}; this.gap = 1; this.spin = 0;
     const t = (p, o) => L.texture(TEX + p, { repeat: true, aniso: 8, ...o });
-    const [el, small, probes, day, aux, nrm] = await Promise.all([
-      L.json('data/solar_elements.json'), L.bin('data/solar_small.bin', 551600), L.bin('data/solar_probes.bin', 43232),
-      t('earth_day.webp', { sizeHint: 723000 }), t('earth_aux.jpg', { srgb: false, sizeHint: 2046000 }), t('earth_normal.jpg', { srgb: false, sizeHint: 235000 })]);
+    const [el, probes, day, aux, nrm] = await Promise.all([
+      L.json('data/solar_elements.json'), L.bin('data/solar_probes.bin', 43232),
+      t('earth_day.webp', { sizeHint: 1.0e6 }), t('earth_aux.jpg', { srgb: false, sizeHint: 2.0e6 }), t('earth_nrm.jpg', { srgb: false, sizeHint: 1.0e6 })]);
     this.sphere = new THREE.SphereGeometry(1, 128, 96); this.sphereLo = new THREE.SphereGeometry(1, 72, 48); this.texCache = new Map(); this.rocks = {};
-    this.#bodies(el); this.#sun(); this.#earth(day, aux, nrm); this.#glints(); this.#orbits(); this.#small(small); this.#probes(el, new Float32Array(probes)); this.#shells();
-    for (const x of [day, aux, nrm]) engine.renderer.initTexture?.(x);
+    this.#bodies(el); this.#sun(); this.#earth(day, aux, nrm); this.#glints(); this.#orbits(); this.#probes(el, new Float32Array(probes)); this.#shells();
+    // 每种着色器变体先建一个代表，随图层一起在后台编译，飞近时不再卡顿
+    for (const id of ['moon', 'jupiter', 'saturn', 'mars', 'phobos', 'deimos', 'eris']) this.#build(this.by[id]);
+    this.#line(this.by.earth); this.#tail(this.by.halley); this.by.earth.line.visible = this.by.halley.tail.visible = false;
+    for (const x of [day, aux, nrm]) await this.#upload(x);
+    // 首屏之后再取：小天体根数、8K 地球
+    this.idle = (async () => {
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      await wait(1200); try { this.#small(await L.bin('data/solar_small.bin')); } catch (e) { console.error(e); }
+      await wait(1500); if (engine.renderer.capabilities.maxTextureSize < 8192 || engine.quality.mode === 'low') return;
+      try { const big = await t('earth_day_8k.webp'); while (engine.cam.flight) await wait(300); await this.#upload(big); const u = this.by.earth.u.tDay, old = u.value; u.value = big; old.dispose(); } catch (e) { console.warn('8K 地球贴图未加载', e); }
+    })();
   }
 
   // ———————————————————————————— 天体 ————————————————————————————
@@ -70,28 +80,35 @@ export default class Solar {
     const d = b.d;
     if (b.id === 'moon') return moonFrame(jd);
     if (d.lockTo) { const c = this.by[d.lockTo]; this.posAU(c, jd); return lockedFrame(c.rel.map((v) => -v), c.orbit.P, c.orbit.Q, false); }
-    if (d.spin) return iauFrame(d.spin, jd);
-    if (b.type === 'planet') return iauFrame(b.id, jd);
+    if (d.spin) return iauFrame(d.spin, jd + this.spin);
+    if (b.type === 'planet') return iauFrame(b.id, jd + this.spin);
     if (b.parent && !d.spinH) { this.posAU(b, jd); return lockedFrame(b.rel, b.orbit.P, b.orbit.Q, d.flip); }
-    return spinFrame(b.pole, d.spinH ?? 10, jd);
+    return spinFrame(b.pole, d.spinH ?? 10, jd + this.spin);
   }
-  tex(path, srgb = true) {
-    if (!this.texCache.has(path)) { const e = { t: null }; this.texCache.set(path, e); this.L.texture(TEX + path, { repeat: true, aniso: 8, srgb }).then((t) => { e.t = t; }).catch((x) => console.error(x)); }
+  /** 逐张上传，张与张之间让出主线程，避免合成一个长任务 */
+  #upload(t) { this.q = (this.q ?? Promise.resolve()).then(() => new Promise((r) => setTimeout(() => { this.r.initTexture(t); r(t); }, 0))); return this.q; }
+  tex(path, srgb = true, aniso = 8) {
+    if (!this.texCache.has(path)) { const e = { t: null }; this.texCache.set(path, e); this.L.texture(TEX + path, { repeat: true, aniso, srgb }).then((t) => this.#upload(t)).then((t) => { e.t = t; }).catch((x) => console.error(x)); }
     return this.texCache.get(path);
   }
-  /** 第一次足够大时才建网格与贴图 */
+  /** 贴图按需取：天体变大或被选为飞行目标时 */
+  #want(b) {
+    b.asked = true; const d = b.d;
+    if (d.map) b.map = this.tex(d.map, !d.moon); if (d.nrm) b.nrm = this.tex(d.nrm, false); if (b.ringPath) b.ringTex = this.tex(b.ringPath, true, 1);
+  }
+  /** 第一次足够大时才建网格 */
   #build(b) {
     const d = b.d, rock = !!(d.rock || d.rockShape), proc = d.rock || d.ice, g = new THREE.Group(); b.group = g; b.white ??= this.white;
     const geo = rock ? (this.rocks[b.id] ??= G.rockGeometry(d.rock || 1, b.seed % 1000)) : (b.type === 'planet' ? this.sphere : this.sphereLo);
     const occ = Array.from({ length: 4 }, () => new THREE.Vector4());
-    const common = { uR: b.R, uShape: rock && !d.sh ? V([1, 1, 1]) : V(b.shape), sun: V([1, 0, 0]), cam: V([0, 0, 3]), pole: V([0, 1, 0]), fade: 1, occ, sunA: 0.004 };
-    if (rock && !d.sh) b.shape = [1, 1, 1];
-    const defs = {}; if (d.moon) defs.MOON = 1; if (proc) defs.ROCK = 1;
+    const common = { uR: b.R, uShape: (rock && !d.sh) || d.atm ? V([1, 1, 1]) : V(b.shape), sun: V([1, 0, 0]), cam: V([0, 0, 3]), pole: V([0, 1, 0]), fade: 1, occ, sunA: 0.004 };
+    if ((rock && !d.sh) || d.atm) b.shape = [1, 1, 1];           // 有大气壳的按球处理，避免壳与表面之间露缝
+    const defs = {}; if (d.moon) defs.MOON = 1; if (proc) defs.ROCK = 1; if (d.nrm) defs.NRM = 1;
     const u = b.u = U({ ...common, tMap: this.white, tRing: this.white, tint: V(d.tint ?? [1, 1, 1]), umbra: V(b.id === 'moon' ? [.075, .017, .006] : [.004, .004, .004]), px: new THREE.Vector2(1 / 1024, 1 / 512), ringR: new THREE.Vector2(1.2, 2.4),
-      ready: 0, gas: d.gas ?? 0, bump: d.bump ?? 0, sat: d.sat ?? 1, rough: d.ice ? .35 : 1, detail: 0, haze: d.haze ?? 0, hazeC: V(d.hazeC ?? [0, 0, 0]), mapK: d.haz ? .22 : 1 });
+      ready: 0, gas: d.gas ?? 0, bump: d.bump ?? 0, sat: d.sat ?? 1, rough: d.ice ? .35 : 1, detail: 0, haze: d.haze ?? 0, hazeC: V(d.hazeC ?? [0, 0, 0]), mapK: d.haz ? .22 : 1, tNrm: this.white, uS: d.lum ?? (d.gas ? .86 : 1.0) });
     if (d.ring || b.id === 'saturn' || G.hasRing(b.id)) {
       const sat = b.id === 'saturn'; if (sat) defs.RING = 1;
-      const rt = sat ? { tex: null, r: G.SATURN_RING } : G.ringTexture(d.ring ?? b.id); b.ringTex = sat ? this.tex('saturn_ring.png') : null;
+      const rt = sat ? { tex: null, r: G.SATURN_RING } : G.ringTexture(d.ring ?? b.id); b.ringPath = sat ? 'saturn_ring.png' : null;
       const rr = rt.r.map((x) => x / d.R); u.ringR.value.set(...rr);
       const m = b.ringMat = new THREE.ShaderMaterial({ vertexShader: S.RING_VS, fragmentShader: S.RING_FS, side: THREE.DoubleSide, ...PREMUL,
         uniforms: { ...U({ tRing: rt.tex ?? this.white, tint: V(sat ? [1.05, .97, .85] : [1, 1, 1]), ringR: new THREE.Vector2(...rr), flat_: b.shape[1] / b.shape[0], ready: sat ? 0 : 1, eqR: b.shape[0], gain: sat ? 1.45 : .8 }), uR: u.uR, sun: u.sun, cam: u.cam, pole: u.pole, fade: u.fade } });
@@ -100,8 +117,8 @@ export default class Solar {
     const mat = new THREE.ShaderMaterial({ defines: defs, vertexShader: S.bodyVS(rock), fragmentShader: S.BODY_FS, uniforms: u });
     b.mesh = new THREE.Mesh(geo, mat); b.mesh.frustumCulled = false; b.mesh.scale.set(b.R * b.shape[0], b.R * b.shape[1], b.R * b.shape[2]); g.add(b.mesh);
     if (d.atm) this.#atmo(b, d.atm);
-    if (d.map) b.map = this.tex(d.map, !d.moon); else u.ready.value = 1;
-    this.root.add(g);
+    if (!d.map) u.ready.value = 1;
+    g.visible = false; this.root.add(g);
   }
   #atmo(b, a) {
     const u = b.u, m = new THREE.ShaderMaterial({ vertexShader: S.ATMO_VS, fragmentShader: S.ATMO_FS, side: THREE.BackSide, ...PREMUL,
@@ -111,7 +128,7 @@ export default class Solar {
   #earth(day, aux, nrm) {
     const b = this.by.earth, g = b.group = new THREE.Group(), occ = Array.from({ length: 4 }, () => new THREE.Vector4());
     const a = { H: .0042, top: 1.021, tau: [.052, .118, .275], mie: .022, gain: 1.55 };
-    const u = b.u = U({ uR: b.R, uShape: V([1, 1, 1]), sun: V([1, 0, 0]), cam: V([0, 0, 3]), pole: V([0, 1, 0]), fade: 1, occ, sunA: .00465, tDay: day, tAux: aux, tNrm: nrm, detail: 0, ready: 1, uTau: V(a.tau), uMie: a.mie, uH: a.H, uTop: a.top });
+    const u = b.u = U({ uR: b.R, uShape: V([1, 1, 1]), sun: V([1, 0, 0]), cam: V([0, 0, 3]), pole: V([0, 1, 0]), fade: 1, occ, sunA: .00465, tDay: day, tAux: aux, tNrm: nrm, detail: 0, ready: 1, time: 0, uTau: V(a.tau), uMie: a.mie, uH: a.H, uTop: a.top });
     b.shape = [1, 1, 1];                                              // 扁率 0.3% 肉眼不可见，按球处理以保证大气积分精确
     b.mesh = new THREE.Mesh(this.sphere, new THREE.ShaderMaterial({ vertexShader: S.bodyVS(false), fragmentShader: S.EARTH_FS, uniforms: u })); b.mesh.frustumCulled = false; b.mesh.scale.setScalar(b.R); g.add(b.mesh);
     this.#atmo(b, a); this.root.add(g);
@@ -191,6 +208,9 @@ export default class Solar {
     const v = 1 - smoothstep(16.0, 16.8, f.logR); if (v > .002) this.#ephem(f); return v;
   }
   #ephem(f) {
+    // 快进时公转严格按时间走，但自转限速为每秒 1/6 圈（按地球日计），否则星球表面只剩频闪；回到慢速即恢复真实相位
+    const dj = f.jd - (this.jd0 ?? f.jd), cap = f.dt / 6; this.jd0 = f.jd;
+    this.spin = Math.abs(dj) <= cap || Math.abs(dj) > 200 * Math.max(f.dt, .001) * 365 ? 0 : this.spin + Math.sign(dj) * cap - dj;
     const jd = f.jd, c = f.cam; this.c = [c[0] / AU, c[1] / AU, c[2] / AU]; const C = this.c; let gap = 1e9;
     for (const b of this.bodies) {
       // 远处天体在实时速率下不必每帧重算；快进时始终逐帧
@@ -212,14 +232,15 @@ export default class Solar {
     gu.res.value.copy(this.res); gu.Rpx.value = Math.max(R, .5); gu.corona.value = smoothstep(3 * pr, 16 * pr, R) * 1.35; gu.time.value = t;
     const far = smoothstep(12.4, 16, lr); gu.star.value = (2.1 - 1.0 * far) * (1 - smoothstep(12 * pr, 60 * pr, R)); gu.starR.value = Math.max(R * 1.25, (5.2 - 3.6 * far) * pr); gu.half_.value = Math.max(R * 6.5, (86 - 58 * far) * pr); gu.fade.value = fade;
     const px = this.sunPole ??= V(iauFrame('sun', jd)[1]), ri = this.v1 ??= new THREE.Vector3(), up = this.v2 ??= new THREE.Vector3(); ri.set(1, 0, 0).applyQuaternion(cam3.quaternion); up.set(0, 1, 0).applyQuaternion(cam3.quaternion); gu.axis.value.set(px.dot(ri), px.dot(up));
-    if (this.sun.visible) this.#orient(this.sun, iauFrame('sun', jd));
+    if (this.sun.visible) this.#orient(this.sun, iauFrame('sun', jd + this.spin));
 
     // —— 天体 ——
     const N = this.bodies.length; let gi = 0;
     for (let i = 0; i < N; i++) {
       const b = this.bodies[i], d = b.d, vis = b.rpx > .45 * pr;
-      if (vis && !b.group) this.#build(b);
+      if ((vis || foc === b.id) && !b.group) this.#build(b);
       if (b.group) { b.group.visible = vis; if (vis) this.#body(b, f, fade); }
+      if (!b.asked && b.group && (vis || foc === b.id)) this.#want(b);
       // 光点：太小看不出圆面时
       let a = (1 - smoothstep(.9 * pr, 2.2 * pr, b.rpx)) * fade, sz = 7;
       if (b.type === 'planet') { a *= 1.25 * (1 - smoothstep(13.6, 14.6, lr)); sz = 8.5; }
@@ -240,9 +261,9 @@ export default class Solar {
     for (const k of ['position', 'col', 'size']) this.glint.geometry.attributes[k].needsUpdate = true;
 
     // —— 小天体 ——
-    const m = this.smallMat.uniforms, ai = smoothstep(10.5, 11.3, ld) * (1 - smoothstep(13.1, 13.9, ld)), ao = smoothstep(11.5, 12.4, ld) * (1 - smoothstep(14.1, 14.9, ld));
-    this.smallPts.visible = this.on.small && Math.max(ai, ao) * fade > .004;
-    if (this.smallPts.visible) { m.t.value = jd - 2461200.5; m.focal.value = focal; m.pr.value = pr; m.fade.value = fade; m.ampIn.value = ai; m.ampOut.value = ao; this.smallPts.geometry.setDrawRange(0, Math.floor(this.nSmall * f.quality.points)); }
+    const m = this.smallMat?.uniforms, ai = smoothstep(10.5, 11.3, ld) * (1 - smoothstep(13.1, 13.9, ld)), ao = smoothstep(11.5, 12.4, ld) * (1 - smoothstep(14.1, 14.9, ld));
+    if (this.smallPts) this.smallPts.visible = this.on.small && Math.max(ai, ao) * fade > .004;
+    if (this.smallPts?.visible) { m.t.value = jd - 2461200.5; m.focal.value = focal; m.pr.value = pr; m.fade.value = fade; m.ampIn.value = ai; m.ampOut.value = ao; this.smallPts.geometry.setDrawRange(0, Math.floor(this.nSmall * f.quality.points)); }
     // —— 日球层 / 奥尔特云 ——
     const ah = this.on.helio ? smoothstep(12.75, 13.35, ld) * (1 - smoothstep(14.35, 15.0, ld)) * fade : 0;
     this.hp.visible = this.ts.visible = ah > .004; this.hp.material.uniforms.amp.value = ah * .40; this.ts.material.uniforms.amp.value = ah * .14; this.hp.material.uniforms.time.value = this.ts.material.uniforms.time.value = t;
@@ -260,21 +281,23 @@ export default class Solar {
     b.F = F;
     for (let i = 0; i < b.occ.length; i++) { const q = b.occ[i]; u.occ.value[i].set((q.p[0] - p[0]) / b.R, (q.p[1] - p[1]) / b.R, (q.p[2] - p[2]) / b.R, q.R / b.R); }
     u.detail.value = smoothstep(500 * f.pr, 1400 * f.pr, b.rpx);
+    if (u.time) u.time.value = f.t;
     if (b.atm) b.atm.visible = b.rpx > 5 * f.pr; if (b.ring) b.ring.visible = b.rpx > .8 * f.pr;
-    if (b.map?.t) { if (u.tMap.value !== b.map.t) { u.tMap.value = b.map.t; const i = b.map.t.image; u.px.value.set(1.5 / i.width, 1.5 / i.height); } u.ready.value = Math.min(1, u.ready.value + f.dt * 2.2); }
+    if (b.nrm?.t) u.tNrm.value = b.nrm.t;
+    if (b.map?.t && (!b.nrm || b.nrm.t)) { if (u.tMap.value !== b.map.t) { u.tMap.value = b.map.t; const i = b.map.t.image; u.px.value.set(1.5 / i.width, 1.5 / i.height); } u.ready.value = Math.min(1, u.ready.value + f.dt * 2.2); }
     if (b.ringTex?.t) { const q = b.ringMat.uniforms; u.tRing.value = q.tRing.value = b.ringTex.t; q.ready.value = Math.min(1, q.ready.value + f.dt * 2.2); }
   }
   #orbitLine(b, f, fade, hot) {
     const ld = f.logD, la = Math.log10(b.orbit.a * AU); let A;
     if (b.type === 'planet') A = .62 * smoothstep(la - 2.3, la - 1.1, ld) * (1 - smoothstep(la + 1.25, la + 2.1, ld));
-    else if (b.type === 'moon') A = b.parent.dist > b.orbit.a * 40 ? 0 : (b.d.pr >= 50 ? .5 : .28) * smoothstep(la - 1.5, la - .5, ld) * (1 - smoothstep(la + .75, la + 1.4, ld));
+    else if (b.type === 'moon') A = b.parent.dist > b.orbit.a * 40 ? 0 : (b.d.pr >= 50 ? .38 : .22) * smoothstep(la - 1.5, la - .5, ld) * (1 - smoothstep(la + .75, la + 1.4, ld));
     else A = b.d.orbit || hot ? .34 * smoothstep(Math.min(la, 13.2) - 1.7, Math.min(la, 13.2) - .8, ld) * (1 - smoothstep(la + .9, la + 1.7, ld)) : 0;
-    if (hot && b.type !== 'planet') A = Math.max(A, .8 * smoothstep(la - 3, la - 1.8, ld) * (1 - smoothstep(la + 1.2, la + 2, ld)));
+    if (hot && b.type !== 'planet') A = Math.max(A, .8 * smoothstep(la - 1.7, la - .8, ld) * (1 - smoothstep(la + 1.2, la + 2, ld)));
     A *= fade * (this.on.orbits || hot ? 1 : 0) * (hot ? 1.5 : 1);
     if (A < .005) { if (b.line) b.line.visible = false; return; }
     if (!b.line) this.#line(b);
     const u = b.line.material.uniforms, o = b.orbit; b.line.visible = true; b.line.position.set(b.p[0], b.p[1], b.p[2]);
-    u.P.value.set(...o.P); u.Q.value.set(...o.Q); u.a.value = o.a; u.b.value = o.a * Math.sqrt(1 - o.e * o.e); u.E0.value = o.E; u.amp.value = A; u.width.value = (hot ? 1.5 : 1.15) * f.pr; u.tail.value = hot ? .22 : .10;
+    u.P.value.set(...o.P); u.Q.value.set(...o.Q); u.a.value = o.a; u.b.value = o.a * Math.sqrt(1 - o.e * o.e); u.E0.value = o.E; u.amp.value = A; u.width.value = (hot ? 1.4 : 1.15) * f.pr; u.tail.value = hot ? .22 : .10;
   }
   #trailU(m, A, jd, pr) { const u = m.material.uniforms; u.amp.value = A; u.now.value = jd - 2451545; u.width.value = 1.15 * pr; }
   #comet(b, f, fade) {
@@ -333,7 +356,7 @@ export default class Solar {
     // 区域
     const E = (l, b, r) => eclToWorld(r * Math.cos(b * DEG) * Math.cos(l * DEG), r * Math.cos(b * DEG) * Math.sin(l * DEG), r * Math.sin(b * DEG)).map((v) => v * AU);
     out.push({ id: 'mainbelt', name: '小行星带', en: 'Asteroid Belt', sub: '2.1–3.3 AU', alias: ['主带'], kind: 'region', pos: E(215, 0, 2.7), radius: .6 * AU, minD: 3e9, viewLogD: 12.02, show: [11.55, 12.35], priority: 52, origin: 'observed', visible: () => this.on.small,
-      desc: '火星与木星轨道之间散布着上百万颗直径超过 1 公里的小行星，但总质量只有月球的 3%，彼此平均相距上百万公里，飞船穿过时几乎不会相遇。画面中每个点都是一颗有真实轨道的小行星。', facts: [['范围', '约 2.1–3.3 AU'], ['已编目', '超过 140 万颗'], ['总质量', '约月球的 3%'], ['画面显示', '约 1.8 万颗（绝对星等 H ≤ 13.9）']] });
+      desc: '火星与木星轨道之间散布着上百万颗直径超过 1 公里的小行星，但总质量只有月球的 3%，彼此平均相距上百万公里，飞船穿过时几乎不会相遇。画面中每个点都是一颗有真实轨道的小行星。', facts: [['范围', '约 2.1–3.3 AU'], ['已编目', '超过 140 万颗'], ['总质量', '约月球的 3%'], ['画面显示', '约 8.6 万颗（绝对星等 H ≤ 15.25）']] });
     out.push({ id: 'trojans', name: '特洛伊小行星', en: 'Jupiter Trojans', sub: '木星 L4/L5', kind: 'region', pos: (jd) => { const p = this.posAU(this.by.jupiter, jd), h = eclToWorld(0, 0, 1), q = cross(h, p), c = Math.cos(60 * DEG), s = Math.sin(60 * DEG); return p.map((v, k) => (v * c + q[k] * s) * AU); }, radius: 1 * AU, minD: 5e9, viewLogD: 12.3, show: [11.85, 12.55], priority: 34, origin: 'observed', visible: () => this.on.small,
       desc: '与木星共用轨道、分别领先和落后约 60° 的两大群小行星，被太阳与木星的引力共同困在拉格朗日点附近，已有 45 亿年历史。', facts: [['领先群（希腊）', 'L4'], ['落后群（特洛伊）', 'L5'], ['已知数量', '超过 1.5 万颗']] });
     out.push({ id: 'kuiper', name: '柯伊伯带', en: 'Kuiper Belt', sub: '30–50 AU', alias: ['柯伊柏带'], kind: 'region', pos: E(125, 0, 43), radius: 8 * AU, minD: 1e11, viewLogD: 13.2, show: [12.8, 13.75], priority: 58, origin: 'observed', visible: () => this.on.small,

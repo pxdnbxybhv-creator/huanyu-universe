@@ -1,6 +1,10 @@
 // 预渲染星系图集（textures/galaxies_atlas.jpg，4×4 格）的带朝向精灵：
 // 每个星系是一张对着相机的方片，片元里按真实盘面法向把正视图“压扁”成倾斜盘，侧视时补核球与尘埃带。
 import * as THREE from 'three';
+import { smoothstep } from '../core/frames.js';
+
+/** 视距约 10^23.2–10^24.5 米时把星系画得比真实略大（最多约 2.3 倍），否则形态小于 2–3 个像素无法辨认 */
+export const farMag = (logD) => 1 + 1.3 * smoothstep(22.95, 23.4, logD) * (1 - smoothstep(24.2, 24.9, logD));
 
 /** 顶点着色器片段：由视图空间法向 N、盘面 X 轴求屏幕→盘面坐标的 2×2 矩阵 */
 export const SPRITE_VERT = /* glsl */`
@@ -26,7 +30,7 @@ vec3 galaxySprite(vec2 v,vec4 m,vec3 e,float cell){
     c*=mix(1.,.62,eo);
     float bz=cell<3.5?.13:cell<7.5?.085:.045;float rb=length(vec2(a,b*1.25))/bz;
     c+=vec3(1.,.80,.55)*exp(-rb*1.3)*.75*eo;
-    float lane=exp(-pow((b+.012)/.028,2.))*smoothstep(.95,.5,abs(a))*(1.-smoothstep(.06,.30,e.z))*step(1.5,cell);
+    float l=(b+.012)/.028,lane=exp(-l*l)*smoothstep(.95,.5,abs(a))*(1.-smoothstep(.06,.30,e.z))*step(1.5,cell);
     c*=1.-lane*vec3(.62,.74,.84);
   }
   return c;

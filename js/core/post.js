@@ -7,9 +7,13 @@ const mat = (frag, uniforms, extra = {}) => new THREE.ShaderMaterial({
   uniforms, depthTest: false, depthWrite: false, toneMapped: false, ...extra,
 });
 
+// 一个 NaN 像素经泛光会染黑一大片。Metal 默认开快速数学，isnan()/max() 对 NaN 不可靠，因此按位判断：NaN→0，Inf→64
+const FINITE = /* glsl */`float fin1(float x){uint u=floatBitsToUint(x)&0x7fffffffu;return u>0x7f800000u?0.:u==0x7f800000u?64.:x;}
+vec3 fin(vec3 c){return vec3(fin1(c.r),fin1(c.g),fin1(c.b));}`;
 const DOWN = /* glsl */`
 uniform sampler2D t;uniform vec2 px;uniform float first;
-vec3 S(vec2 d){vec3 c=texture(t,vUv+d*px).rgb;return min(max(c,0.),vec3(40.));}
+${FINITE}
+vec3 S(vec2 d){return clamp(fin(texture(t,vUv+d*px).rgb),0.,40.);}
 void main(){
   vec3 a=S(vec2(-1,-1))+S(vec2(1,-1))+S(vec2(-1,1))+S(vec2(1,1));
   vec3 b=S(vec2(0));
@@ -28,9 +32,10 @@ void main(){
 const FINAL = /* glsl */`
 uniform sampler2D t,b;uniform float bloom,exposure,time,vig;
 vec3 aces(vec3 x){return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.);}
+${FINITE}
 float h(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
 void main(){
-  vec3 c=max(texture(t,vUv).rgb,0.)+texture(b,vUv).rgb*bloom;
+  vec3 c=clamp(fin(texelFetch(t,ivec2(gl_FragCoord.xy),0).rgb),0.,400.)+texture(b,vUv).rgb*bloom;
   c*=exposure;
   vec2 q=vUv-.5;c*=1.-vig*dot(q,q);
   // 过亮处向白色收敛，保留色相的同时避免单通道削顶
@@ -60,7 +65,7 @@ export class Post {
     this.w = w; this.h = h; this.samples = samples;
     this.main?.dispose(); this.levels.forEach((l) => l.dispose());
     const o = { type: THREE.HalfFloatType, format: THREE.RGBAFormat, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false };
-    this.main = new THREE.WebGLRenderTarget(w, h, { ...o, samples, depthBuffer: true });
+    this.main = new THREE.WebGLRenderTarget(w, h, { ...o, samples, depthBuffer: true, resolveDepthBuffer: false });
     this.levels = [];
     let a = w, b = h;
     for (let i = 0; i < 6; i++) {

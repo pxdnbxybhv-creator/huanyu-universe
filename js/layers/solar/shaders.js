@@ -18,7 +18,7 @@ vec4 atmo(vec3 ro,vec3 rd,float a,float b,vec3 sun,float ground,int N){
  
   float pr=.0597*(1.+mu*mu),g=.76,pm=.0796*(1.-g*g)/pow(1.+g*g-2.*g*mu,1.5),sg=ground>.5?1.:-1.;
   vec3 ph=uTau*pr+uMie*pm;float n=float(N);
-  for(int i=0;i<16;i++){
+  for(int i=0;i<24;i++){
     if(i>=N)break;
     float u=(float(i)+.5)/n,s=ground>.5?1.-u*u:u,w=ground>.5?2.*u/n:1./n;
     vec3 p=ro+rd*(a+L*s);float r=length(p),h=max(r-1.,0.)*X,d=exp(-h)*L*w*X;
@@ -47,40 +47,41 @@ export const bodyVS = (rock) => HEAD + BODY_VS.replace('NRM', rock ? 'normal*uSh
 
 // —— 地球 ——
 export const EARTH_FS = HEAD + NOISE + ATMO + ECLIPSE + /* glsl */`
-uniform sampler2D tDay,tAux,tNrm;uniform vec3 sun,cam,pole;uniform float fade,detail,ready;
+uniform sampler2D tDay,tAux,tNrm;uniform vec3 sun,cam,pole;uniform float fade,detail,ready,time;
 varying vec3 vP,vN,vO;varying vec2 vUv;
 void main(){
   vec3 N=normalize(vN),Vv=cam-vP;float dist=length(Vv);vec3 V=Vv/dist;
-  vec3 E=normalize(cross(pole,N)),U=cross(N,E);float cl=max(length(cross(pole,N)),.05);
-  float mu0=dot(N,sun),mu=max(dot(N,V),0.);
+  vec3 E=normalize(cross(pole,N)+1e-5),U=cross(N,E);float cl=max(length(cross(pole,N)),.05);
+  float mu0=dot(N,sun),mu=clamp(dot(N,V),0.,1.);
   vec3 day=texture2D(tDay,vUv).rgb,aux=texture2D(tAux,vUv).rgb,nt=texture2D(tNrm,vUv).xyz*2.-1.;
   float ocean=aux.b;
   // 云：近看时用噪声补细节
   float c=aux.r,ns=0.;
-  if(detail>.01){ns=(fbm(vO*95.)*.6+fbm(vO*330.)*.4-.47)*detail;c=clamp(c+ns*1.5*smoothstep(.02,.3,c)*(1.-c*.6),0.,1.);}
+  if(detail>.01){vec3 q=vec3(dot(vO,vec3(.36,.48,-.8)),dot(vO,vec3(-.8,.6,0.)),dot(vO,vec3(.48,.64,.6)));ns=(fbm(q*70.+fbm(q*23.)*2.)*.62+fbm(q*210.)*.38-.47)*detail;c=clamp(c+ns*1.05*smoothstep(.05,.4,c)*(1.-c*.7),0.,1.);}
   float cloud=smoothstep(.10,.92,c);
   // 云影：沿太阳方向偏移采样
   vec3 st=sun-N*mu0;vec3 off=st*(.0045/max(mu0,.22));
   float cs=texture2D(tAux,vUv+vec2(dot(off,E)/(6.28318*cl),dot(off,U)/3.14159)).r;
   float shadow=1.-.62*smoothstep(.15,.9,cs)*smoothstep(0.,.2,mu0);
   // 地形起伏
-  vec3 Nl=normalize(N+(E*nt.x+U*nt.y)*1.5*(1.-ocean));
+  vec3 Nl=normalize(N+(E*nt.x+U*nt.y)*(1.-ocean));
   float ecl=eclipse(vP,sun);
   // 太阳光穿过大气的红化
   float o=chap(1./uH,0.,mu0);vec3 Ts=exp(-uTau*min(o,60.)*.85);
-  vec3 L=Ts*ecl*1.85;
+  vec3 L=Ts*ecl*2.10;
   // 陆地与海洋
   float lum=dot(day,vec3(.3,.59,.11));
-  vec3 land=mix(vec3(lum),day,1.12)*.92;
+  vec3 land=max(mix(vec3(lum),day,.90),0.)*1.02;
   float turb=vnoise(vO*7.)*.5+vnoise(vO*19.)*.5;
-  vec3 sea=mix(vec3(.0035,.0135,.040),vec3(.006,.030,.060),turb*(.4+.6*(1.-abs(dot(N,pole)))));
+  vec3 sea=mix(vec3(.0030,.0105,.030),vec3(.005,.022,.044),turb*(.35+.65*(1.-abs(dot(N,pole)))));
+  sea+=day*vec3(.30,.55,.42)*smoothstep(.02,.16,lum);                                 // 浅海、珊瑚礁的青蓝
   vec3 alb=mix(land,sea,ocean);
   vec3 col=alb*max(dot(Nl,sun),0.)*shadow*L;
   // 海面高光（GGX，粗糙海浪）+ 菲涅尔
-  vec3 H=normalize(V+sun);float nh=max(dot(N,H),0.),vh=max(dot(V,H),0.),a2=mix(.05,.016,turb);a2*=1.;
+  vec3 H=normalize(V+sun);float nh=clamp(dot(N,H),0.,1.),vh=clamp(dot(V,H),0.,1.),a2=mix(.05,.016,turb);a2*=1.;
   float dn=nh*nh*(a2-1.)+1.,D=a2/(3.14159*dn*dn),F=.02+.98*pow(1.-vh,5.),nl=max(mu0,0.);
   float spec=D*F*nl/(4.*max(mix(mu*nl,1.,.10),.04))*3.14159;
-  col+=L*vec3(1.,.95,.86)*min(spec,5.)*ocean*shadow*.95;
+  col+=L*vec3(1.,.95,.86)*min(spec,4.)*ocean*shadow*.62;
   // 云层：略带自阴影，晨昏线处被染红
   float cm=max(mu0,0.),relief=clamp((c-cs)*1.5*smoothstep(.85,.1,mu0)+1.,.55,1.4);
   vec3 cc=vec3(.80,.83,.87)*pow(cm,.82)*relief*L*1.02;
@@ -92,10 +93,14 @@ void main(){
   col+=lights*(1.-ocean*.55);
   col+=night*(alb*.022+vec3(.0010,.0022,.0050));
   col=mix(col,cc+lights*.22+night*vec3(.0080,.0105,.0155),cloud*.96);
+  // 极光椭圆带（以地磁极为中心约 23°，平均位置示意）
+  float mc=abs(dot(vO,vec3(.0481,.9869,.1543)));
+  if(mc>.82&&night>0.){float an=acos(min(mc,1.)),w=vnoise(vO*9.+vec3(time*.03,0.,time*.02)),b=exp(-pow(abs(an-.385-.05*(w-.5))/.034,2.));
+    float ray=vnoise(vec3(vO.xz*70.,time*.12))*.6+vnoise(vec3(vO.xz*190.,time*.2))*.4;col+=vec3(.10,.85,.42)*b*(.02+.17*ray*ray*w*w*3.)*night*.55;}
   // 空气透视
   vec2 h=hitSphere(cam,-V,uTop);float t0=max(h.x,0.);
-  vec4 A=atmo(cam,-V,min(t0,dist-1e-4),dist,sun,1.,7);
-  col=col*mix(vec3(1.),vec3(A.w),vec3(.55,.8,1.))+A.rgb*1.75*mix(.3,1.,ecl);
+  vec4 A=atmo(cam,-V,min(t0,dist-1e-4),dist,sun,1.,10);
+  col=col*mix(vec3(1.),vec3(A.w),vec3(.55,.8,1.))+A.rgb*1.30*mix(.3,1.,ecl);
   gl_FragColor=vec4(col*fade*mix(.0,1.,ready),1.);
 }`;
 
@@ -106,15 +111,15 @@ void main(){
   vec3 rd=normalize(vP-cam);vec2 h=hitSphere(cam,rd,uTop);if(h.y<=h.x)discard;
   vec2 g=hitSphere(cam,rd,.9985);if(g.y>g.x&&g.x>0.)discard;
   float a=max(h.x,0.);
-  vec4 A=atmo(cam,rd,a,h.y,sun,0.,12);
+  vec4 A=atmo(cam,rd,a,h.y,sun,0.,20);
   vec3 m=cam+rd*(a+h.y)*.5;
   gl_FragColor=vec4(A.rgb*gain*fade*mix(.25,1.,eclipse(m,sun)),(1.-A.w)*fade);
 }`;
 
 // —— 通用天体 ——
 export const BODY_FS = HEAD + NOISE + ECLIPSE + /* glsl */`
-uniform sampler2D tMap,tRing;uniform vec3 sun,cam,pole,tint,umbra;uniform vec2 px,ringR;
-uniform float fade,ready,gas,bump,sat,rough,detail,haze,mapK;uniform vec3 hazeC;
+uniform sampler2D tMap,tRing,tNrm;uniform vec3 sun,cam,pole,tint,umbra;uniform vec2 px,ringR;
+uniform float fade,ready,gas,bump,sat,rough,detail,haze,mapK,uS;uniform vec3 hazeC;
 varying vec3 vP,vN,vO;varying vec2 vUv;
 float lumAt(vec2 u){vec3 c=texture2D(tMap,u).rgb;return dot(c,vec3(.33));}
 void main(){
@@ -123,7 +128,7 @@ void main(){
   vec3 Nl=N,alb;
   #if defined(MOON)
     vec3 t=texture2D(tMap,vUv).rgb;vec2 n=t.rg*2.-1.;
-    Nl=normalize(N+(E*n.x+U*n.y)*1.25);alb=tint*pow(t.b,1.9)*1.55;
+    Nl=normalize(N+(E*n.x+U*n.y)*1.25);alb=tint*pow(max(t.b,0.),1.9);
   #elif defined(ROCK)
     float f=fbm(vO*5.3),g=fbm(vO*19.+f*2.),k=vnoise(vO*70.);
     alb=tint*(.62+.5*f+.26*g+.12*k);
@@ -131,10 +136,13 @@ void main(){
     Nl=normalize(N-gd*rough*3.);
   #else
     vec3 t=mix(vec3(.55),texture2D(tMap,vUv).rgb,mapK);float l=dot(t,vec3(.3,.59,.11));alb=mix(tint*.35,mix(vec3(l),t,sat)*tint,ready);
+    #ifdef NRM
+    vec2 nm=texture2D(tNrm,vUv).rg*2.-1.;Nl=normalize(N+E*nm.x+U*nm.y);
+    #endif
     if(bump>0.){float l0=lumAt(vUv);Nl=normalize(N+(E*(l0-lumAt(vUv+vec2(px.x,0.)))+U*(l0-lumAt(vUv+vec2(0.,px.y))))*bump);}
     if(detail>.01&&gas<.5)alb*=1.+(fbm(vO*140.)-.47)*.55*detail;
   #endif
-  float mu0=dot(Nl,sun),g0=dot(N,sun),mu=max(dot(N,V),.001),lit=max(mu0,0.)*smoothstep(-.02,.03,g0);
+  float mu0=dot(Nl,sun),g0=dot(N,sun),mu=clamp(dot(N,V),.001,1.),lit=max(mu0,0.)*smoothstep(-.02,.03,g0);
   float b;
   if(gas>.5){lit=max(g0,0.);b=pow(lit,.92)*pow(mu,.18)*1.06;}                      // 气态行星：Minnaert 临边昏暗
   else b=mix(lit,2.*lit/(lit+mu+.02),.55);                                          // 无大气天体：Lommel–Seeliger，满相时平坦
@@ -143,7 +151,7 @@ void main(){
     float dn=dot(sun,pole),t2=-dot(vP,pole)/dn;
     if(t2>0.){float r=length(vP+sun*t2);float u=(r-ringR.x)/(ringR.y-ringR.x);if(u>0.&&u<1.)ec*=1.-.88*texture2D(tRing,vec2(u,.5)).a;}
   #endif
-  vec3 col=alb*b*1.45*mix(umbra,vec3(1.),ec);
+  vec3 col=alb*b*uS*mix(umbra,vec3(1.),ec);
   if(gas>.5)col=mix(col,col*vec3(1.,.86,.72),smoothstep(.45,.0,g0)*.5);
   col+=hazeC*haze*pow(1.-mu,3.)*smoothstep(-.15,.5,g0)*ec;
   gl_FragColor=vec4(col*fade,1.);
@@ -158,13 +166,13 @@ void main(){
   vec4 t=texture2D(tRing,vec2(u,.5));float a=t.a;vec3 V=normalize(cam-vP);
   float ds=dot(sun,pole),dv=dot(V,pole),same=step(0.,ds*dv),as=abs(ds);
   float av=1.-pow(1.-min(a,.985),1./max(sqrt(abs(dv)),.25)*.75);                   // 斜看更厚
-  float ph=.5+.5*dot(V,sun);                                                         // 1=冲
+  float ph=clamp(.5+.5*dot(V,sun),0.,1.);                                                         // 1=冲
   float front=(.50+.42*pow(ph,2.)+.35*pow(ph,24.))*smoothstep(-.02,.22,as+.06);
   float back=(a*(1.-a)*2.6+.05*a)*.62+pow(1.-ph,6.)*a*.5;                           // 背光面：透射，半透明处最亮
   // 行星本影（椭球 → 沿极轴拉伸成球）
   vec3 q=vP,s=sun;float k=1./flat_-1.;q+=pole*dot(q,pole)*k;s+=pole*dot(s,pole)*k;s=normalize(s);
   float tt=-dot(q,s),d=length(q+s*tt)/eqR,sh=tt<0.?1.:smoothstep(.985,1.02,d);if(dot(q,sun)>0.)sh=1.;
-  vec3 col=t.rgb*t.rgb*tint*1.9*mix(back,front,same)*sh*gain;
+  vec3 rc=t.rgb*t.rgb;rc=mix(vec3(dot(rc,vec3(.33))),rc,.55);vec3 col=rc*tint*4.2*mix(back,front,same)*sh*gain;
   gl_FragColor=vec4(col*av*fade*ready,av*fade*ready);
 }`;
 
@@ -224,7 +232,7 @@ void main(){
 }`;
 export const ORBIT_FS = HEAD + /* glsl */`
 uniform vec3 color;uniform float amp,tail;varying float vs,vt;
-void main(){float k=1.-abs(vs);k=k*k*(3.-2.*k);float f=mix(pow(1.-vt,2.2),1.,tail);gl_FragColor=vec4(color*amp*k*f,1.);}`;
+void main(){float k=1.-abs(vs);k=k*k*(3.-2.*k);float f=mix(pow(max(1.-vt,0.),2.2),1.,tail);gl_FragColor=vec4(color*amp*k*f,1.);}`;
 
 // —— 探测器航迹 ——
 export const TRAIL_VS = HEAD + /* glsl */`
@@ -249,10 +257,10 @@ void main(){
   vec4 v=modelViewMatrix*vec4(p,1.);gl_Position=projectionMatrix*v;
   float cs=floor(ael.w*65535.+.5),s=floor(cs/256.),c=cs-s*256.;s/=255.;
   float r=length(p),sz=(c>4.5&&c<5.5)?.0052*r:c>5.5?.0040*r:c>3.5?.0028*(.6+.4*r):.0036*r;
-  float g,px=min(sz*(.42+1.25*s*s)*focal/max(-v.z,1e-6),(1.5+1.7*s)*pr);gl_PointSize=pointPx(px,1.35*pr,g);
+  float g,px=min(sz*(.40+1.25*s*s*s)*focal/max(-v.z,1e-6),(1.5+1.7*s)*pr);gl_PointSize=pointPx(px,1.35*pr,g);
   vec3 k=c<.5?vec3(1.,.80,.60):c<1.5?vec3(.95,.82,.68):c<2.5?vec3(.80,.80,.80):c<3.5?vec3(.86,.68,.55):c<4.5?vec3(1.,.66,.42):c<5.5?vec3(.78,.80,.92):c<6.5?vec3(.86,.62,.50):vec3(.58,.86,.92);
   if(c>4.5&&c<5.5)k=mix(vec3(.95,.62,.48),vec3(.66,.80,1.),fract(s*7.3+e*5.));        // 海外天体从很红到中性蓝灰都有
-  vc=k*g*fade*(.16+.62*s)*(c>4.5?ampOut:ampIn);
+  vc=k*g*fade*(.13+.62*s*s)*(c>4.5?ampOut:ampIn);
 }`;
 export const DOT_FS = HEAD + SPRITE + /* glsl */`varying vec3 vc;void main(){gl_FragColor=vec4(vc*softDot(gl_PointCoord)*1.6,1.);}`;
 
@@ -265,9 +273,9 @@ export const HELIO_VS = HEAD + /* glsl */`varying vec3 vP,vO,vNn;void main(){vO=
 export const HELIO_FS = HEAD + NOISE + /* glsl */`
 uniform vec3 color;uniform float amp,time,scale;varying vec3 vP,vO,vNn;
 void main(){vec3 N=normalize(vNn),V=normalize(-vP);float f=1.-abs(dot(N,V));vec3 q=vO*scale;
-  float n=fbm(q*3.+vec3(time*.02,0.,0.)),fil=pow(1.-abs(fbm(q*6.+n*1.5)*2.-1.),6.);
+  float n=fbm(q*3.+vec3(time*.02,0.,0.)),fil=pow(max(1.-abs(fbm(q*6.+n*1.5)*2.-1.),0.),6.);
   float tail=smoothstep(3.1,1.2,length(q));
-  gl_FragColor=vec4(color*amp*(pow(f,3.2)*(.55+.6*n)+.035*fil+.008)*tail,1.);}`;
+  gl_FragColor=vec4(color*amp*(pow(max(f,0.),3.2)*(.55+.6*n)+.035*fil+.008)*tail,1.);}`;
 
 // —— 奥尔特云 / 彗星 ——
 export const OORT_VS = HEAD + POINT + /* glsl */`attribute float s;uniform float focal,pr,fade;varying vec3 vc;void main(){vec4 v=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*v;float r=length(position),g;
@@ -278,7 +286,7 @@ vec3 S=normalize(cross(D,normalize(v.xyz)));v.xyz+=D*len*position.y+S*len*positi
 export const TAIL_FS = HEAD + NOISE + /* glsl */`
 uniform float amp,time;varying vec2 q;
 void main(){float y=q.y;float w=.012+.10*max(y,0.);float x=q.x/w;
- float ion=exp(-pow(q.x/(.006+.018*max(y,0.)),2.))*(.7+.6*vnoise(vec3(q.x*60.,y*9.-time*.6,2.)));
+ float ix=q.x/(.006+.018*max(y,0.)),ion=exp(-ix*ix)*(.7+.6*vnoise(vec3(q.x*60.,y*9.-time*.6,2.)));
  float dust=exp(-x*x*(q.x>0.?1.2:3.));
  float f=y>0.?pow(max(1.-y,0.),2.2)*smoothstep(0.,.01,y+.004):0.;
  float coma=exp(-length(q)*85.)*2.2+.35*exp(-length(q)*24.);

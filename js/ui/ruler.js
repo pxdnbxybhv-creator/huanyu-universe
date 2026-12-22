@@ -16,7 +16,7 @@ export class Ruler {
     this.input = h('input.vo', { type: 'range', min: '6.5', max: '27.3', step: '0.5', 'aria-label': '观察尺度', oninput: () => { this.app.engine.emit('interrupt'); this.e.zoomTo(+this.input.value, { duration: 0.8 }); } });
     this.el = h('div#ruler', { role: 'group', 'aria-label': '尺度尺' }, h('div.hot'), this.svg, this.dead = h('div.dead', { 'aria-hidden': 'true' }), this.st.map((s) => s.el), this.cursor, this.input);
     this.el.addEventListener('pointerdown', (e) => this.down(e)); this.el.addEventListener('pointermove', (e) => this.move(e));
-    for (const t of ['pointerup', 'pointercancel']) this.el.addEventListener(t, (e) => this.up(e));
+    for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) this.el.addEventListener(t, (e) => this.up(e));
     this.el.addEventListener('wheel', (e) => { e.preventDefault(); this.e.gestures.wheel(e); }, { passive: false });
     new ResizeObserver(([r]) => this.layout(r.contentRect.height)).observe(this.el);
     this.e.on('state', () => this.state());
@@ -59,7 +59,7 @@ export class Ruler {
     const d = this.drag; if (!d || e.pointerId !== d.id) return; this.drag = null; this.tapAt = performance.now();
     flag(this.el, 'dragging', false);
     if (d.moved) { if (this.blocked) this.app.blocked(); return; }
-    if (e.type === 'pointercancel') return;
+    if (e.type !== 'pointerup') return;
     // 轻点：离驿站近就飞过去，否则缩放到该处
     let best = null; for (const s of this.st) if (s.on && Math.abs(s.y - d.y) < (best ? Math.abs(best.y - d.y) : 17)) best = s;
     const hitName = e.target?.closest?.('.st'), s = best ?? this.st.find((q) => q.el === hitName);

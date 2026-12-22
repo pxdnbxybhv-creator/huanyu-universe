@@ -49,7 +49,7 @@ export const PRESETS = {
   SBb: { bar: { len: 0.33, width: 0.085, angle: 0, L: 0.9 }, bulge: { L: 2.4, a: 0.06 }, young: { L: 0.8 }, arms: { n: 2, pitch: 13, r0: 0.32 } },
   SBc: { bar: { len: 0.24, width: 0.06, angle: 0, L: 0.7 }, bulge: { L: 1.3, a: 0.035 }, young: { L: 1.2, floc: 0.45 }, hii: { L: 1.5 }, arms: { n: 2, pitch: 20, r0: 0.23 } },
   S0: { bulge: { L: 3.2, a: 0.12 }, disc: { L: 0.8, h: 0.30, hz: 0.035 }, young: { L: 0.02 }, hii: { L: 0 }, dust: { tau: 0.25, lanes: 0, fil: 0.4 }, arms: { n: 0 }, points: 20000 },
-  E: { elliptical: true, disc: { L: 0 }, young: { L: 0 }, hii: { L: 0 }, dust: { tau: 0 }, arms: { n: 0 }, bulge: { L: 0.75, a: 0.16, flat: [1, 0.86, 0.94], color: [1.0, 0.80, 0.56] }, core: { L: 3.6, a: 0.030, color: [1.0, 0.82, 0.58] }, halo: { L: 0.10, a: 0.42, flat: 0.88, color: [1.0, 0.84, 0.66] }, points: 16000 },
+  E: { elliptical: true, disc: { L: 0 }, young: { L: 0 }, hii: { L: 0 }, dust: { tau: 0 }, arms: { n: 0 }, bulge: { L: 0.62, a: 0.13, flat: [1, 0.86, 0.94], color: [1.0, 0.78, 0.56] }, core: { L: 3.2, a: 0.026, color: [1.0, 0.82, 0.60] }, halo: { L: 0.045, a: 0.36, flat: 0.88, color: [1.0, 0.82, 0.66] }, points: 16000 },
   Irr: { bulge: { L: 0.30, a: 0.20, flat: [1, 0.35, 0.42], color: [1.0, 0.86, 0.70] }, core: { L: 0 }, halo: { L: 0.02 }, disc: { L: 0.30, h: 0.34, hz: 0.05 }, young: { L: 0.9, h: 0.33, hz: 0.025, floc: 0.35, hole: 0 }, hii: { L: 2.0, hz: 0.02 }, dust: { tau: 0.55, lanes: 0, fil: 0.7, hole: 0, hz: 0.02 }, arms: { n: 0 }, lop: 1 },
 };
 const merge = (a, b) => { const o = { ...a }; for (const k in b ?? {}) { const v = b[k]; o[k] = v && typeof v === 'object' && !Array.isArray(v) && a[k] && typeof a[k] === 'object' && !Array.isArray(a[k]) ? merge(a[k], v) : v; } return o; };
@@ -132,12 +132,14 @@ export function noise3D() {
   return t;
 }
 
+const PS = 256;
 const QUAD = /* glsl */`out vec2 vUv;void main(){vUv=position.xy*.5+.5;gl_Position=vec4(position.xy,0.,1.);}`;
 
 // ———————————————————————————— 盘面密度贴图 ————————————————————————————
 const MAP_FRAG = /* glsl */`
 precision highp float; precision highp sampler2D;
 in vec2 vUv; out vec4 o;
+float sq(float x){return x*x;}   // Metal 的 pow 对负底数返回 NaN，平方一律用乘法
 uniform sampler2D arms; uniform vec2 aInfo[${ARM_MAX}]; uniform int nArm;
 uniform float ext,seed,warp,lop,shear,floc,yHole,dHole,lanes,fil,hyoung,hdust,texel;
 uniform vec4 bar;   // len,width,cos,sin
@@ -192,13 +194,13 @@ void main(){
   vec2 b=vec2(bar.z*p.x+bar.w*p.y,-bar.w*p.x+bar.z*p.y);b+=w2*.010;
   float L=bar.x,W=bar.y,ax=abs(b.x),sy=b.y*sign(b.x);
   float m=pow(ax/L,2.6)+pow(abs(b.y)/W,2.6);
-  bO=barL*(exp(-m*1.25)+.35*exp(-pow(ax/(L*1.05),6.)-pow(b.y/(W*.45),2.)));
+  bO=barL*(exp(-m*1.25)+.35*exp(-pow(ax/(L*1.05),6.)-sq(b.y/(W*.45))));
   float lc=W*(.62-.50*pow(ax/L,1.5))*smoothstep(.02,.35*L,ax);           // 前导侧的偏置尘带
   float l=(sy-lc)/(W*.13*(1.+1.*ax/L));
   bLane=exp(-.5*l*l)*smoothstep(1.12*L,.85*L,ax)*(.65+.8*a4);
   bDes=exp(-pow(length(vec2(b.x/(L*.92),b.y/(L*.80))),6.));                // 棒扫过的缺气区
  }
- float ring=exp(-.5*pow((R0-.035)/.010,2.));
+ float ring=exp(-.5*sq((R0-.035)/.010));
  // —— 年轻恒星 ——
  float cl=smoothstep(-.28,.55,a1*.9+iso*.75+a2*.45);                          // 团块化
  float yH=yHole>0.?1.-exp(-pow(R/yHole,3.)):1.;
@@ -208,11 +210,11 @@ void main(){
  float ob=blobs(q,42.,clamp(cr*.55+floc*.10*wd+lop*.2,0.,.8),1.3)*.55+blobs(q+3.,85.,clamp(cr*.5+floc*.14*wd+lop*.25,0.,.8),1.)*.5;
  young+=ob*(.25+cl)*yH*(1.-.9*bDes);
  // —— 尘埃 ——
- float dH=dHole>0.?1.-exp(-pow(R/dHole,2.)):1.;
+ float dH=dHole>0.?1.-exp(-sq(R/dHole)):1.;
  float fl=pow(clamp(a4*1.05-.12,0.,1.),1.8)*1.5;
- float spur=pow(clamp(a3*1.1-.16,0.,1.),2.)*up*1.35;
+ float spur=sq(clamp(a3*1.1-.16,0.,1.))*up*1.35;
  float dust=lanes*ln*(.22+1.5*a4*a4+.5*a3*a3)*(.60+.60*cl+iso*.9)+fil*(fl*(.30+.62*wd)+spur)+.10*(1.+a1);
- if(lop>0.)dust+=lop*.9*pow(a4,2.);
+ if(lop>0.)dust+=lop*.9*a4*a4;
  dust*=dH*(1.-.90*bDes);dust+=bLane*.95+(bar.x>0.?ring*.5:0.);
  dust*=1.+.55*iso;
  // —— HII ——
@@ -306,7 +308,7 @@ void main(){vec3 p=position*ext;vec3 v=uToView*(p-uCam)*sc;gl_Position=projectio
  for(int i=1;i<=5;i++){float tb=lim*float(i*i)/25.,dt=tb-ta;vec3 q=p+r*(ta+tb)*.5;float m=textureLod(map,q.xz/(2.*ext)+.5,3.).b;tau+=m*m*exp(-length(q.xz)/RLd)*colm(p.y+r.y*ta,p.y+r.y*tb,r.y,dt,hd);ta=tb;}
  vec3 T=exp(-vec3(.62,.95,1.42)*tau*2.8*tauL);
  float z=dist/sc;                                                           // 星系半径为单位的距离
- float mn=max(1.7,.9*pr),E=L*pow(focal*.0011/(z*mn),2.);float s=mn*min(pow(max(E,1.),.16),2.6);gl_PointSize=s;float g=min(E*mn*mn/(s*s),2.6);
+ float mn=max(1.7,.9*pr),E0=focal*.0011/(z*mn),E=L*E0*E0;float s=mn*min(pow(max(E,1.),.16),2.6);gl_PointSize=s;float g=min(E*mn*mn/(s*s),2.6);
  float near=smoothstep(.004,.07,z);
  vC=aCol.rgb*aCol.rgb*T*g*fade*near*(1.+1.5*aCol.a);}`;
 const PT_FRAG = /* glsl */`precision highp float;${SPRITE}in vec3 vC;out vec4 o;void main(){o=vec4(vC*starDot(gl_PointCoord)*1.6,1.);}`;
@@ -346,24 +348,35 @@ export class GalaxyVolume {
   }
 
   // —— 首次使用时在 GPU 上生成密度贴图与分辨出的恒星点 ——
-  /** 预热：在加载阶段调用可避免首次出现时卡顿 */
+  /** 生成密度贴图与恒星点。常规情况下由 prepass 懒调用（同步）；大型实例请在加载阶段 await initAsync(r)，分帧完成不卡顿。 */
   init(r) {
-    if (this.ready) return; const p = this.p; this.ready = true; const has = p.disc.L > 0 || p.young.L > 0;
-    const old = r.getRenderTarget(), S = has ? p.mapSize : 4;
+    if (this.ready) return; const c = this.#map(r); this.ready = true;
+    if (this.p.points > 0) { const px = new Uint8Array(PS * PS * 4), rt = this.#small(r, c); if (rt) { r.readRenderTargetPixels(rt, 0, 0, PS, PS, px); rt.dispose(); } const g = this.#points(px, c.has); while (!g.next().done); }
+    c.end();
+  }
+  async initAsync(r, chunk = 120000) {
+    if (this.ready) return; const next = () => new Promise((ok) => requestAnimationFrame(ok)), c = this.#map(r); this.ready = true; const px = new Uint8Array(PS * PS * 4), rt = this.p.points > 0 ? this.#small(r, c) : null; c.end(); await next();
+    if (rt) { try { await r.readRenderTargetPixelsAsync(rt, 0, 0, PS, PS, px); } catch { r.readRenderTargetPixels(rt, 0, 0, PS, PS, px); } rt.dispose(); await next(); }
+    if (this.p.points > 0) { const g = this.#points(px, c.has, chunk); while (!g.next().done) await next(); }
+  }
+  #map(r) {
+    const p = this.p, has = p.disc.L > 0 || p.young.L > 0, old = r.getRenderTarget(), S = has ? p.mapSize : 4;
     this.map = new THREE.WebGLRenderTarget(S, S, { type: THREE.UnsignedByteType, format: THREE.RGBAFormat, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: true, depthBuffer: false, anisotropy: 4 });
     const A = buildArms(p), b = p.bar;
-    const m = this.mapU = { arms: U(A.tex), aInfo: U(A.info), nArm: U(A.n), ext: U(p.ext), seed: U(p.seed % 97), warp: U(p.warp), lop: U(p.lop), shear: U(p.arms.n || p.armTable ? clamp(0.8 / Math.tan(((p.arms.pitch ?? 14) * Math.PI) / 180), 1, 5.5) : 0.35), floc: U(p.young.floc), yHole: U(p.young.hole), dHole: U(p.dust.hole), lanes: U(p.dust.lanes), fil: U(p.dust.fil), hyoung: U(p.young.h), hdust: U(p.dust.h), texel: U((2 * p.ext) / S), bar: U(new THREE.Vector4(b?.len ?? 0, b?.width ?? 0.1, Math.cos(b?.angle ?? 0), Math.sin(b?.angle ?? 0))), barL: U(b?.L ?? 0) };
+    const m = this.mapU = { arms: U(A.tex), aInfo: U(A.info), nArm: U(A.n), ext: U(p.ext), seed: U(p.seed % 97), warp: U(p.warp), lop: U(p.lop), shear: U(p.arms.n || p.armTable ? clamp(0.8 / Math.tan(((p.arms.pitch ?? 14) * Math.PI) / 180), 1, 5.5) : p.lop > 0 ? 0 : 0.35), floc: U(p.young.floc), yHole: U(p.young.hole), dHole: U(p.dust.hole), lanes: U(p.dust.lanes), fil: U(p.dust.fil), hyoung: U(p.young.h), hdust: U(p.dust.h), texel: U((2 * p.ext) / S), bar: U(new THREE.Vector4(b?.len ?? 0, b?.width ?? 0.1, Math.cos(b?.angle ?? 0), Math.sin(b?.angle ?? 0))), barL: U(b?.L ?? 0) };
     const mat = raw(QUAD, MAP_FRAG, m, { blending: THREE.NoBlending });
     this.quad.material = mat; r.setRenderTarget(this.map); r.render(this.qs, ortho);
-    this.u.map.value = this.map.texture; this.u.mapN.value = S; this.u.noi.value = noise3D();
-    if (p.points > 0) this.#points(r, mat, has);
-    this.quad.material = this.volMat; mat.dispose(); A.tex.dispose(); r.setRenderTarget(old);
+    this.u.map.value = this.map.texture; this.u.mapN.value = S; this.u.noi.value = noise3D(); this.quad.material = this.volMat; r.setRenderTarget(old); this.cache[0] = NaN;
+    return { has, mat, end: () => { mat.dispose(); A.tex.dispose(); } };
   }
-  #points(r, mat, has) {
-    const p = this.p, S = 256, px = new Uint8Array(S * S * 4), n = p.points, R = rng(p.seed + 5);
+  #small(r, c) {   // 256² 小图供抽样
+    if (!c.has) return null; const old = r.getRenderTarget(), rt = new THREE.WebGLRenderTarget(PS, PS, { type: THREE.UnsignedByteType, depthBuffer: false });
+    this.quad.material = c.mat; r.setRenderTarget(rt); r.render(this.qs, ortho); this.quad.material = this.volMat; r.setRenderTarget(old); return rt;
+  }
+  *#points(px, has, chunk = Infinity) {
+    const p = this.p, S = PS, n = p.points, R = rng(p.seed + 5);
     const cdf = [new Float32Array(S * S + 1), new Float32Array(S * S + 1), new Float32Array(S * S + 1)];
     if (has) {
-      const rt = new THREE.WebGLRenderTarget(S, S, { type: THREE.UnsignedByteType, depthBuffer: false }); r.setRenderTarget(rt); r.render(this.qs, ortho); r.readRenderTargetPixels(rt, 0, 0, S, S, px); rt.dispose();
       for (let i = 0; i < S * S; i++) {
         const x = (((i % S) + 0.5) / S * 2 - 1) * p.ext, z = ((((i / S) | 0) + 0.5) / S * 2 - 1) * p.ext, q = Math.hypot(x, z), s = (k) => (px[i * 4 + k] / 255) ** 2;
         const w = [s(1) * Math.exp(-q / (p.disc.h * 1.25)) * p.disc.L, s(0) ** 1.25 * Math.exp(-q / (p.young.h * 1.3)) * p.young.L, s(3) * Math.exp(-q / (p.young.h * 1.5)) * p.hii.L];
@@ -375,6 +388,7 @@ export class GalaxyVolume {
     const ca = Math.cos(p.bar?.angle ?? 0), sa = Math.sin(p.bar?.angle ?? 0), T = [[1, 0.70, 0.42], [1, 0.80, 0.56], [1, 0.90, 0.76], [0.98, 0.95, 0.92], [0.80, 0.88, 1], [0.66, 0.78, 1], [0.56, 0.70, 1]];
     const yf = has ? clamp(0.62 * Math.min(1, p.young.L + 0.1), 0, 0.62) : 0, hf = has && p.hii.L > 0 ? 0.022 * Math.min(1.6, p.hii.L) : 0, bf = has ? 0.06 : 1;
     for (let i = 0; i < n; i++) {
+      if (i && i % chunk === 0) yield i;
       const u = R(); let x, y, z, c, m = Math.min(1, -Math.log(1 - R() * 0.9999) * 0.125), a = 0;
       if (u < bf) { // 晕与球状星团
         const a0 = p.elliptical ? p.core.a * 2 : 0.09, k = a0 * Math.tan(Math.min(R(), 0.93) * 1.5) , ct = R() * 2 - 1, ph = R() * 6.283, st = Math.sqrt(1 - ct * ct);
@@ -388,6 +402,7 @@ export class GalaxyVolume {
       const f = 32767 / p.ext; pos[i * 3] = clamp(x * f, -32767, 32767); pos[i * 3 + 1] = clamp(y * f, -32767, 32767); pos[i * 3 + 2] = clamp(z * f, -32767, 32767);
       for (let k = 0; k < 3; k++) col[i * 4 + k] = Math.sqrt(clamp(c[k] + g() * 0.02, 0, 1)) * 255; col[i * 4 + 3] = a * 255; mag[i] = clamp(m, 0, 1) * 255;
     }
+    if (chunk < n) yield n;
     const cnt = new Uint32Array(257), ord = new Uint32Array(n); for (let i = 0; i < n; i++) cnt[256 - mag[i]]++; for (let i = 1; i < 257; i++) cnt[i] += cnt[i - 1]; for (let i = n - 1; i >= 0; i--) ord[--cnt[256 - mag[i]]] = i;
     const re = (a, k) => { const b = new a.constructor(a.length); for (let i = 0; i < n; i++) for (let j = 0, o = ord[i] * k; j < k; j++) b[i * k + j] = a[o + j]; return b; };
     const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(re(pos, 3), 3, true)); geo.setAttribute('aCol', new THREE.BufferAttribute(re(col, 4), 4, true)); geo.setAttribute('aMag', new THREE.BufferAttribute(re(mag, 1), 1, true));
@@ -445,5 +460,5 @@ export class GalaxyVolume {
     if (!same) { this.rt.viewport.set(0, 0, w, h); this.rt.scissor.set(0, 0, w, h); this.quad.material = this.volMat; r.setRenderTarget(this.rt); r.render(this.qs, ortho); }
     const cu = this.cu; cu.t.value = this.rt.texture; cu.uUv.value.set(w / this.rt.width, h / this.rt.height); cu.uTs.value.set(1 / this.rt.width, 1 / this.rt.height);
   }
-  dispose() { this.map?.dispose(); this.rt?.dispose(); this.volMat.dispose(); this.comp.material.dispose(); this.pts?.geometry.dispose(); this.pts?.material.dispose(); this.ready = false; }
+  dispose() { this.map?.dispose(); this.rt?.dispose(); this.comp.geometry.dispose(); this.quad.geometry.dispose(); this.volMat.dispose(); this.comp.material.dispose(); this.pts?.geometry.dispose(); this.pts?.material.dispose(); this.ready = false; }
 }

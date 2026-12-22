@@ -11,7 +11,7 @@ export class Card {
       h('div.foot', null, this.origin = h('span.oslot'), this.goBtn = h('button.act', { onclick: () => this.go() }, '前往')));
     this.e.on('select', (t) => this.show(t)); this.e.on('state', () => this.t && this.sync());
     const H = this.head; H.addEventListener('pointerdown', (e) => this.down(e)); H.addEventListener('pointermove', (e) => this.move(e));
-    for (const k of ['pointerup', 'pointercancel']) H.addEventListener(k, (e) => this.up(e));
+    for (const k of ['pointerup', 'pointercancel', 'lostpointercapture']) H.addEventListener(k, (e) => this.up(e));
   }
   go() { this.app.userAction(); this.app.nav.fly(this.t); }
   show(t) {
@@ -27,6 +27,8 @@ export class Card {
   }
   sync() {
     const c = this.e.cam, there = c.target === this.t && !c.flight && Math.hypot(...c.pan) < c.d * 0.05 && Math.abs(c.logD - this.e.defaultLogD(this.t)) < 0.3;
+    // “此刻距地球”之类的数值随模拟时间变化
+    if (this.t.facts && performance.now() - (this.ft ?? 0) > 700 && Math.abs(this.e.timeRate) > 0.01) { this.ft = performance.now(); const m = new Map(this.t.facts); for (const d of this.facts.children) { const v = m.get(d.firstChild.textContent); if (v != null) text(d.lastChild, String(v)); } }
     text(this.goBtn, there ? '已在这里' : c.target === this.t && c.flight ? '正在前往' : '前往'); if (this.goBtn.disabled !== there) this.goBtn.disabled = there;
   }
   drawer() { return getComputedStyle(this.el).getPropertyValue('--drawer').trim() === '1'; }

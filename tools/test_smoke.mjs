@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // 全尺度冒烟测试（约 1 分钟）：flock /tmp/universe-chrome.lock node tools/test_smoke.mjs [选项]
-//   --size 1210x834  --dpr 1  --only 层,层  --logd 7.4,21.2  --shots 目录  --json 文件  --lax（不模拟 Metal 的 pow）
+//   --size 1210x834  --dpr 1  --only 层,层  --logd 7.4,21.2  --shots 目录  --json 文件  --mem（逐层内存表）  --lax（不模拟 Metal 的 pow）
 // 依次停在各个尺度，断言：无页面/着色器/GL 错误；点数不超预算；HDR 目标里没有 NaN/Inf；画面不全黑、不大面积过曝。
 // 严格模式（默认）模拟 iPad：ANGLE 的 Metal 后端把 pow 译成 powr，底数为负即 NaN；软件渲染器则会悄悄给出“正确”结果。
 import fs from 'node:fs'; import path from 'node:path';
@@ -53,6 +53,27 @@ const visit = async ({ logD, id, steps }) => {
   return { logD, points: i.points, tris: i.triangles, calls: i.calls, mean: sum / n, blown: blown / n, lit: lit / n, hdr, bloom, errs, badPrograms: bad, programs: e.renderer.info.programs.length, ms: Math.round(performance.now() - t0), layers: e.layers.filter((l) => l.fade > 0.002).map((l) => l.id), mem: { ...window.__mem } };
 };
 
+/** 在页面里：沿对象图找出每个图层持有的几何、贴图、渲染目标与类型化数组（字节） */
+const memory = () => {
+  const seen = new Set(), out = {}, big = [];
+  const bpt = (t) => (t.type === 1016 ? 2 : t.type === 1015 ? 4 : 1) * ({ 1028: 1, 1030: 2 }[t.format] ?? 4), tex = (t) => { const i = t.image ?? {}, n = (i.width ?? 1) * (i.height ?? 1) * (i.depth ?? 1) * bpt(t); return t.generateMipmaps ? (i.depth > 1 ? n * 8 / 7 : n * 4 / 3) : n; };
+  for (const l of window.engine.layers) {
+    const o = out[l.id] = { 顶点: 0, 贴图: 0, 离屏: 0, JS数组: 0 };
+    const walk = (v, d, k) => {
+      if (!v || typeof v !== 'object' || d > 9 || seen.has(v) || v === window.engine || v instanceof Node || (v.id && window.engine.layers.includes(v) && v !== l)) return; seen.add(v);
+      if (ArrayBuffer.isView(v)) { const b = v.buffer; if (!seen.has(b)) { seen.add(b); o.JS数组 += b.byteLength; } return; }
+      if (v.isRenderTarget) { o.离屏 += tex(v.texture); seen.add(v.texture); return; }
+      if (v.isTexture) { const n = tex(v); o.贴图 += n; if (n > 15e6) big.push(`${l.id} 贴图 ${v.image?.width}×${v.image?.height}${v.image?.depth > 1 ? '×' + v.image.depth : ''} ${(n / 1048576).toFixed(0)}MB`); walk(v.image?.data, d + 1); return; }
+      if (v.isBufferAttribute || v.isInterleavedBuffer) { o.顶点 += v.array.byteLength; walk(v.array, d + 1); return; }
+      if (v instanceof Map || v instanceof Set) { for (const x of v.values()) walk(x, d + 1); return; }
+      if (Array.isArray(v)) { if (v.length < 5000) for (const x of v) walk(x, d + 1); return; }
+      for (const x of Object.values(v)) walk(x, d + 1);
+    };
+    walk(l, 0);
+  }
+  const e = window.engine, W = e.post.w, H = e.post.h; return { out, big, post: { W, H, samples: e.post.samples } };
+};
+
 const srv = await serve(), br = await launch(), rows = [], fail = [];
 try {
   const pg = await br.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: DPR }), log = new Set();
@@ -76,6 +97,9 @@ try {
     console.log(`logD ${String(logD).padEnd(5)} 点 ${(r.points / 1e3).toFixed(0).padStart(4)}k  三角 ${(r.tris / 1e3).toFixed(0).padStart(4)}k  调用 ${String(r.calls).padStart(3)}  亮度 ${r.mean.toFixed(3)}  亮区 ${(r.lit * 100).toFixed(0).padStart(3)}%  过曝 ${(r.blown * 100).toFixed(1)}%  HDR峰 ${r.hdr.max.toPrecision(3)}  NaN ${r.hdr.bad}  显存 ${((r.mem.tex + r.mem.buf + r.mem.rb) / 1048576).toFixed(0)}MB  ${r.ms}ms  ${r.layers.join('+')}`);
   }
   const m = rows.at(-1)?.mem; if (m) { const MB = (x) => (x / 1048576).toFixed(0); console.log(`WebGL 分配：贴图 ${MB(m.tex)}  顶点 ${MB(m.buf)}  渲染缓冲 ${MB(m.rb)}  峰值 ${MB(m.peak)} MB（画布 ${W}×${H}@${DPR}）`); if (m.peak / 1048576 > BUDGET.gpuMB) fail.push(`WebGL 分配峰值 ${MB(m.peak)} MB 超出 ${BUDGET.gpuMB} MB`); }
+  if (argv.includes('--mem')) {
+    const q = await pg.evaluate(memory), MB = (x) => (x / 1048576).toFixed(1).padStart(7); console.log('逐层内存（MB；离屏按当前画布）'); for (const [k, v] of Object.entries(q.out)) console.log(`  ${k.padEnd(11)}${Object.entries(v).map(([a, b]) => `${a}${MB(b)}`).join('  ')}`); q.big.forEach((b) => console.log('   ', b));
+  }
   for (const l of log) { if (/\[(error|pageerror|failed|\d+)\]/.test(l) || /WebGL|GL_|shader/i.test(l)) fail.push(l); else console.log('  ', l); }
   if (arg('json')) fs.writeFileSync(arg('json'), JSON.stringify({ boot, rows }, null, 1));
 } catch (e) { fail.push(`测试中断：${e.message.slice(0, 600)}`); }

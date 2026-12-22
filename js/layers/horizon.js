@@ -19,7 +19,7 @@ vec3 pal(float x){
 }
 float cmb(vec3 n,float px){ // n：世界方向（+X=l0°，+Y=北银极，+Z=l270°）
   float l=atan(-n.z,n.x),b=asin(clamp(n.y,-1.,1.));
-  return textureLod(uMap,vec2(l/(2.*PI),b/PI+.5),max(log2(px/.00307)+uSharp,0.)).r;
+  return textureLod(uMap,vec2(l/(2.*PI),b/PI+.5),max(log2(px/.00153)+uSharp,0.)).r;
 }
 void main(){
   vec2 q=vUv*2.-1.;vec3 d=normalize(uView*vec3(q*uTan,-1.));
@@ -28,23 +28,24 @@ void main(){
   bool inside=cc<${(R_LS * R_LS).toFixed(4)};vec3 o=vec3(0.);
   float q2=${(R_LS * R_LS).toFixed(4)}-imp*imp;
   if(q2>0.){
-    float s=sqrt(q2),mu=s/${R_LS.toFixed(2)};
+    float s=sqrt(q2),mu=min(s/${R_LS.toFixed(2)},1.);      // 夹住舍入误差：负底数的 pow 在 Metal 上是 NaN
     // 远侧
     float t=-b+s;
     if(t>0.){
       vec3 n=(uCam+d*t)/${R_LS.toFixed(2)};float g=cmb(n,t*uPix/${R_LS.toFixed(2)}/max(mu,.2));
       vec3 c=pal((g-.5)*1.05+.5);
-      float rim=pow(1.-mu,3.);
-      o+=c*(inside?uIn:(.016+.10*rim)*uCmb);
+      float w=1.-mu,rim=w*w*w;
+      c*=mix(min(abs(g-.5)*4.2,1.3),1.,w*w);o+=c*(inside?uIn*1.8:(.014+.10*rim)*uCmb);
     }
     t=-b-s;
     if(!inside&&t>0.){
       vec3 n=(uCam+d*t)/${R_LS.toFixed(2)};float g=cmb(n,t*uPix/${R_LS.toFixed(2)}/max(mu,.2));
       vec3 c=pal((g-.5)*1.05+.5);
       // 薄壳：越靠近边缘视线穿过的壳层越长，因此中央通透、边缘增亮
-      float w=1.-mu,rim=.045+.17*w*w+.55*pow(w,5.);
+      float w=1.-mu,w2=w*w,rim=.022+.115*w2+.62*w2*w2*w;
+      c*=mix(min(abs(g-.5)*4.2,1.3),1.,min(w*1.7,1.));                                     // 中央只显出起伏，平均色透明，保持通透
       o+=c*rim*uCmb;
-      o+=vec3(.95,.42,.16)*pow(w,9.)*.55*uCmb;                                   // 余晖
+      o+=vec3(.95,.42,.16)*w2*w2*w2*w2*w*.8*uCmb;                                   // 余晖
     }
   }
   if(!inside&&b<0.){
@@ -55,7 +56,7 @@ void main(){
   }
   // 宇宙黎明：约 1.8–5 亿年间第一代恒星点亮的薄雾层（z≈9–17，9.6–11.1 Gpc）
   if(uDawn>0.){
-    float x=(imp-10.1)/1.15;o+=vec3(.10,.17,.34)*(exp(-x*x)*.17+.05*smoothstep(11.6,8.,imp))*uDawn*(inside?.4:1.);
+    float x=(imp-10.1)/1.15;o+=vec3(.10,.17,.34)*(exp(-x*x)*.085+.035*(1.-smoothstep(8.,11.6,imp)))*uDawn*(inside?.4:1.);
   }
   // 等红移球面的轮廓线
   if(uRing>0.)for(int i=0;i<${ER.length};i++){
@@ -75,12 +76,12 @@ export default class Horizon {
 
   async load(engine) {
     this.engine = engine;
-    const map = await engine.loader.texture('textures/cmb.jpg', { srgb: false, repeat: true, aniso: 1, sizeHint: 5.2e5 });
+    const map = await engine.loader.texture('textures/cmb.jpg', { srgb: false, repeat: true, aniso: 1, sizeHint: 1.55e6 });
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
     const v = (x) => ({ value: x });
     this.mat = new THREE.ShaderMaterial({
       vertexShader: 'varying vec2 vUv;void main(){vUv=position.xy*.5+.5;gl_Position=vec4(position.xy,0.,1.);}', fragmentShader: FRAG,
-      uniforms: { uView: v(new THREE.Matrix3()), uTan: v(new THREE.Vector2()), uCam: v(new THREE.Vector3()), uPix: v(1), fade: v(1), uCmb: v(1), uIn: v(0), uRing: v(0), uDawn: v(1), uT: v(0), uSharp: v(0.35), uMap: v(map), uR: v(ER) },
+      uniforms: { uView: v(new THREE.Matrix3()), uTan: v(new THREE.Vector2()), uCam: v(new THREE.Vector3()), uPix: v(1), fade: v(1), uCmb: v(1), uIn: v(0), uRing: v(0), uDawn: v(1), uT: v(0), uSharp: v(0.8), uMap: v(map), uR: v(ER) },
       transparent: true, depthWrite: false, depthTest: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor,
     });
     this.mesh = new THREE.Mesh(g, this.mat); this.mesh.frustumCulled = false; this.root.add(this.mesh);
@@ -106,11 +107,11 @@ export default class Horizon {
   targets() {
     const PI = Math.PI, Gly = (z) => (comovingMpc(z) * 3.26156e-3 * 10).toFixed(0), yi = (gyr) => (gyr >= 1 ? `${(gyr * 10).toFixed(0)} 亿年` : `${(gyr * 10).toFixed(1)} 亿年`);
     const epoch = {
-      z05: ['太阳系诞生之前', '太阳要再过几亿年才会从一团星云中形成。暗能量刚开始主宰宇宙，膨胀由减速转为加速。'],
+      z05: ['太阳系诞生之前', '太阳要再过几亿年才会从一团星云中形成。宇宙膨胀刚由减速转为加速不久，暗能量正逐渐占据上风。'],
       z1: ['星系正在成形', '宇宙只有今天一半大。大型旋涡星系逐渐定型，星系团正在聚集。'],
       z2: ['宇宙正午', '恒星形成最旺盛的年代，星系里诞生恒星的速度是今天的十倍，类星体也最为活跃。'],
       z3: ['类星体时代', '超大质量黑洞疯狂吞噬物质，在百亿光年外仍清晰可见。'],
-      z6: ['再电离完成', '第一批星系的紫外光终于把弥漫宇宙的中性氢重新电离，宇宙变得透明。'],
+      z6: ['再电离接近尾声', '第一批星系的紫外光几乎把弥漫宇宙的中性氢全部重新电离，宇宙对紫外光变得透明。'],
       z10: ['最初的星系', '詹姆斯·韦布空间望远镜正在这里寻找第一代星系。它们又小又亮，数量比预想的多。'],
     };
     const T = [
@@ -120,9 +121,9 @@ export default class Horizon {
       { id: 'cmb', name: '宇宙微波背景', en: 'Cosmic Microwave Background', sub: '大爆炸 38 万年后的光', alias: ['CMB', '微波背景', '3K 背景辐射', '普朗克'], kind: 'universe', pos: this.limb('cmb', R_LS, 0.72), radius: 0.2 * GPC, minD: 1.5e26, show: [26.55, 28], priority: 90, viewLogD: 27.0, origin: 'observed',
         desc: '宇宙中最古老的光。大爆炸约 38 万年后，炽热等离子体冷却成中性原子，光第一次得以自由穿行；它走了 138 亿年，从可见光被拉长成微波，均匀地充满整个天空。球面上的斑纹是 Planck 卫星实测的温度起伏：橙红略热、蓝色略冷，相差仅约十万分之几——今天所有的星系和宇宙网，都由这些微小的种子长成。',
         facts: [['今天的温度', '2.7255 K'], ['发出时温度', '约 2970 K'], ['红移', 'z ≈ 1090'], ['温度起伏', '均方根约 100 μK（约 1/30000）'], ['光子密度', '每立方厘米约 411 个'], ['数据', 'ESA Planck 2018，SMICA-noSZ 全天图']] },
-      { id: 'last-scattering', name: '最后散射面', en: 'Surface of Last Scattering', sub: '457 亿光年', alias: ['最后散射', '复合时期', 'recombination'], kind: 'universe', pos: this.limb('last-scattering', R_LS, 1.75), radius: 0.2 * GPC, minD: 1.5e26, show: [26.85, 28], priority: 58, viewLogD: 26.95, origin: 'observed',
+      { id: 'last-scattering', name: '最后散射面', en: 'Surface of Last Scattering', sub: '456 亿光年', alias: ['最后散射', '复合时期', 'recombination'], kind: 'universe', pos: this.limb('last-scattering', R_LS, 1.75), radius: 0.2 * GPC, minD: 1.5e26, show: [26.85, 28], priority: 58, viewLogD: 26.95, origin: 'observed',
         desc: '我们用光能看到的最远处。在它之前，宇宙像一团发光的浓雾，光子不断被自由电子散射；雾散的那一刻，光子最后一次被散射，便一路飞向我们。想看得更远，只能依靠中微子或引力波。',
-        facts: [['今天的距离', '约 457 亿光年（13.99 Gpc）'], ['当时的距离', '仅约 4200 万光年'], ['宇宙年龄', '约 38 万年'], ['厚度', '约 5000 万光年（共动）'], ['此后宇宙膨胀', '约 1090 倍']] },
+        facts: [['今天的距离', '约 456 亿光年（13.99 Gpc）'], ['当时的距离', '仅约 4200 万光年'], ['宇宙年龄', '约 38 万年'], ['厚度', '约 5000 万光年（共动）'], ['此后宇宙膨胀', '约 1090 倍']] },
       { id: 'dark-ages', name: '黑暗时代', en: 'Cosmic Dark Ages', sub: '还没有一颗恒星', alias: ['宇宙黑暗时代', 'dark ages'], kind: 'universe', pos: this.limb('dark-ages', 12.7, 2.55), radius: 0.2 * GPC, minD: 1.5e26, show: [26.82, 28], priority: 56, viewLogD: 26.95, origin: 'observed',
         desc: '微波背景与第一代恒星之间的漫长黑夜。宇宙中只有氢、氦和暗物质，没有任何发光的天体；引力在黑暗中悄悄把物质聚拢。至今没有人直接看见过这段时期——唯一的线索是中性氢的 21 厘米射电信号，科学家希望从月球背面去聆听它。',
         facts: [['时间', '大爆炸后 38 万年 – 约 1 亿年'], ['红移', 'z ≈ 1090 – 30'], ['气体温度', '从约 3000 K 降到几十 K'], ['画面', '网与外壳之间的暗带']] },

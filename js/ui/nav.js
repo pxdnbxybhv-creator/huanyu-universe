@@ -24,6 +24,7 @@ export class Nav {
   range(t) { return len(this.pos(t)); }
 
   view(t, v = {}) {
+    if (v.sun != null && t.approach) return {};                                  // 图层给出了最佳角度，交给引擎
     const p = this.pos(t), n = len(p); let { yaw, pitch } = v;
     if (n > 1 && v.sun != null) { const s = [-p[0] / n, -p[1] / n, -p[2] / n]; yaw = Math.atan2(dot(s, EX), dot(s, EZ)) + v.sun; }
     if (n > 1 && v.home != null) { yaw = Math.atan2(-p[0], -p[2]) + v.home; pitch ??= Math.max(-1.2, Math.min(1.2, Math.asin(-p[1] / n) * 0.8 + 0.06)); }
@@ -31,15 +32,15 @@ export class Nav {
   }
   /** 统一出口：处理“减少动态效果” */
   fly(t, o = {}) {
-    if (reducedMotion()) o = { ...o, duration: 0.5 };
+    o = Object.fromEntries(Object.entries(o).filter(([, v]) => v != null)); if (reducedMotion()) o.duration = 0.5;
     return this.e.flyTo(t, o);
   }
   toStation(s) {
     const t = this.find(s.ids) ?? this.home, v = s.lit ? this.view(t, { sun: 0.7 }) : {};
-    if (this.e.cam.target === t && Math.abs(this.e.cam.logD - s.logD) < 3) v.yaw = undefined;   // 就在附近：不必转身
-    return this.fly(t, { logD: Math.max(s.logD, this.e.cam.minLogD(t)), yaw: v.yaw, pitch: s.pitch ?? v.pitch });
+    const c = this.e.cam, near = c.target === t && Math.abs(c.logD - s.logD) < 3;                 // 就在附近：不必转身
+    return this.fly(t, { logD: Math.max(s.logD, c.minLogD(t)), yaw: near ? c.yaw : v.yaw, pitch: s.pitch ?? (near ? c.pitch : v.pitch) });
   }
-  goHome() { const v = this.view(this.home, { sun: 0.6 }); return this.fly(this.home, { yaw: v.yaw, pitch: 0.25 }); }
+  goHome() { return this.fly(this.home, this.view(this.home, { sun: 0.6, pitch: 0.25 })); }
 
   /** 无缝换到以地球为焦点（画面不跳）：仅当地球已在视野附近 */
   rehome(v) {

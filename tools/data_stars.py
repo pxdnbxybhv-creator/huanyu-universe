@@ -4,7 +4,7 @@
 产物: data/stars.bin, data/stars_meta.json, textures/sky/milkyway.jpg
 依赖: numpy pillow OpenEXR
 """
-import csv, io, json, math, os, subprocess, sys
+import csv, json, math, os, re, subprocess, sys
 import numpy as np
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -14,6 +14,7 @@ SRC = {
     'hyg.csv': 'https://raw.githubusercontent.com/astronexus/HYG-Database/main/hyg/CURRENT/hygdata_v41.csv',
     'stellarium_modern.json': 'https://raw.githubusercontent.com/Stellarium/stellarium/master/skycultures/modern/index.json',
     'milkyway_gal.exr': 'https://svs.gsfc.nasa.gov/vis/a000000/a004800/a004851/milkyway_2020_4k_gal.exr',
+    'milkyway_gal_8k.exr': 'https://svs.gsfc.nasa.gov/vis/a000000/a004800/a004851/milkyway_2020_8k_gal.exr',
     'exo_hosts.csv': 'https://exoplanetarchive.ipac.caltech.edu/TAP/sync?query=select+hostname,max(ra)+as+ra,max(dec)+as+dec,max(sy_dist)+as+dist,max(st_teff)+as+teff,max(st_rad)+as+rad,max(st_mass)+as+mass,max(sy_vmag)+as+vmag,max(sy_pnum)+as+np,max(st_spectype)+as+sp+from+pscomppars+group+by+hostname&format=csv',
 }
 def get(name):
@@ -41,6 +42,7 @@ GREEK = dict(zip('Alp Bet Gam Del Eps Zet Eta The Iot Kap Lam Mu Nu Xi Omi Pi Rh
 
 # 文献半径(太阳半径)、温度、介绍。半径/温度取常用文献值（见 SOURCES.milkyway.md）
 LIT = {
+ 'La Superba':(315,2760,'一颗暗红色的碳星，天空中颜色最红的亮星之一。大气中的碳分子吸收掉蓝光，只让深红的光透出来。'),
  'Sirius':(1.71,9940,'全天最亮的恒星，距离仅 8.6 光年。它其实是双星：明亮的主星身旁有一颗地球大小、却重如太阳的白矮星伴星“天狼星 B”。'),
  'Canopus':(71,7400,'全天第二亮星，一颗正在演化的亮巨星，光度约为太阳的一万多倍。航天器常用它来定向。中国古人视其为寿星“南极老人”。'),
  'Arcturus':(25.4,4286,'北半球最亮的恒星，一颗橙色红巨星，年龄约 70 亿年。它以每秒约 120 公里掠过太阳系，是从银河厚盘闯入的过客。'),
@@ -66,8 +68,8 @@ LIT = {
  'Mizar':(2.4,9000,'北斗的第六星。视力好的人能看到旁边的“辅”（开阳增一）。望远镜下开阳本身又是双星，是人类发现的第一对望远镜双星。'),
  'Alnilam':(32.4,27000,'猎户腰带正中的蓝超巨星，三颗腰带星中最远、最亮的一颗，光度达太阳的数十万倍。'),
  'Mira':(370,3000,'第一颗被发现的变星（1596 年）。这颗脉动红巨星在 332 天中亮度变化可达千倍以上，身后拖着长达 13 光年的彗尾状气流。'),
- "Barnard's Star":(0.187,3195,'自行最大的恒星，每年在天空移动 10.4 角秒，约 180 年走过一个满月的宽度。2024 年确认它拥有类地质量的行星。'),
- 'Wolf 359':(0.144,2800,'最近的恒星之一，距离 7.9 光年的红矮星，暗到即使在它的行星上看，也只比满月亮不了太多。'),
+ "Barnard's Star":(0.187,3195,'自行最大的恒星，每年在天空移动 10.4 角秒，约 180 年走过一个满月的宽度。2025 年确认它有四颗行星，质量都只有地球的两到四成。'),
+ 'Wolf 359':(0.144,2800,'最近的恒星之一，距离 7.9 光年的红矮星，暗弱到若把它放在太阳的位置，从地球看去只有满月的约十倍亮。'),
  'Lalande 21185':(0.39,3550,'距离 8.3 光年的红矮星，北半球最亮的红矮星，已知至少有两颗行星。'),
  'Ran':(0.74,5080,'最近的年轻类太阳恒星，距离 10.5 光年，拥有尘埃盘与至少一颗巨行星，是早期太阳系的写照。'),
  "Kapteyn's Star":(0.29,3570,'一颗逆着银河系自转方向飞驰的银晕恒星，年龄约 110 亿年，可能来自一个早已被银河系吞并的矮星系。'),
@@ -99,7 +101,7 @@ EXTRA = [
  ('VY Canis Majoris','大犬座 VY','红特超巨星',110.7430,-25.7675,1170,7.95,2.24,1420,3490,'M3–M4.5','已知最大的恒星之一，半径约为太阳的 1400 倍，正以猛烈的喷发抛出自身物质。若置于太阳处，它将越过木星轨道。',['VY CMa'],35793),
  ('Mu Cephei','造父四','石榴石星',325.8769,58.7801,940,4.08,2.35,1259,3551,'M2 Ia','赫歇尔称它为“石榴石星”，是肉眼可见最红、也最巨大的恒星之一。',['石榴石星','仙王座μ'],107259),
  ('Delta Cephei','造父一','仙王座δ',337.2929,58.4152,273,3.95,0.60,43,5900,'F5Ib–G1Ib','造父变星的原型。1912 年勒维特发现这类恒星越亮、脉动越慢，由此有了丈量宇宙的“量天尺”。',['仙王座δ'],110991),
- ('Eta Carinae','海山二','船底座η',161.2648,-59.6845,2300,4.3,0.61,240,9400,'LBV','两颗合计超过一百倍太阳质量的恒星。1843 年它大爆发，一度成为全天第二亮星，并喷出“侏儒星云”。',['Eta Car'],None),
+ ('Eta Carinae','海山二','船底座η',161.2648,-59.6845,2300,4.3,0.61,860,9400,'LBV','两颗合计超过一百倍太阳质量的恒星。1843 年它大爆发，一度成为全天第二亮星，并喷出“侏儒星云”。总光度约为太阳的五百万倍，大半被尘埃遮住、以红外线放出。',['Eta Car'],None),
  ('Luhman 16','卢曼16','褐矮星双星',162.3288,-53.3194,1.998,16.2,2.6,0.0087*10,1350,'L7.5+T0.5','2013 年才被发现的第三近邻恒星系统，由两颗褐矮星组成，大气中有铁滴与硅酸盐构成的云带。',['WISE 1049-5319'],None),
  ('UV Ceti','鲸鱼座 UV','鲁坦726-8',24.7566,-17.9500,2.68,12.6,1.85,0.14,2670,'M6 V','耀星的原型：平静的红矮星会在几十秒内突然增亮数倍乃至百倍。',['Luyten 726-8'],None),
  ("Teegarden's Star",'蒂加登星','白羊座',43.2540,16.8813,3.831,15.1,1.9,0.107,2904,'M7 V','距离 12.5 光年的超冷红矮星，拥有至少三颗行星，其中两颗位于宜居带。',['Teegarden'],None),
@@ -120,12 +122,21 @@ EXO = {  # hostname -> (中文, 副标题, 介绍)
  'GJ 1214':('GJ 1214','蒸汽迷雾行星','其行星 GJ 1214 b 被厚厚的雾霾笼罩，是亚海王星的代表。'),
  'WASP-76':('WASP-76','铁雨行星','超热木星 WASP-76 b 白昼面热到能让铁蒸发，并可能在晨昏线凝结成铁雨。'),
  'HR 8799':('HR 8799','直接成像的四行星','人类首次直接拍到的多行星系统：四颗巨行星环绕一颗年轻恒星缓缓运行。'),
- 'bet Pic':('绘架座β','年轻行星系统','仅约两千万岁，周围有侧对我们的巨大尘埃盘和两颗巨行星，正在上演行星系统的形成。'),
+ 'bet Pic':('绘架座β','年轻行星系统','仅约两千万岁，周围有侧对我们的巨大尘埃盘和三颗巨行星，正在上演行星系统的形成。'),
  'GJ 667 C':('GJ 667 C','三合星中的行星','三合星系统中的红矮星，宜居带内有超级地球。'),
  'PSR B1257+12':('脉冲星 B1257+12','最早发现的系外行星','1992 年在这颗毫秒脉冲星周围确认了人类发现的第一批系外行星——它们诞生于超新星的废墟中。'),
 }
 
 NODIST = {22783: 1600, 89341: 1100, 54463: 1700, 5165: 61, 33165: 800, 92202: 400, 31216: 400}   # pc，近似
+# HYG 光谱型取到伴星/错值的，按文献改正
+SPFIX = {'Capella': 'G8 III+G0 III', 'Dubhe': 'K0 III', 'Mebsuta': 'G8 Ib', 'Almach': 'K3 IIb', 'Izar': 'K0 II–III', 'Dabih': 'K0 II–III', 'Sheliak': 'B7 II', 'Meissa': 'O8 III', 'La Superba': 'C-N5 (碳星)', 'Rasalgethi': 'M5 II'}
+# 直接采用文献温度/半径的特殊星（公式不适用）
+FIXTR = {'La Superba': (2760, 315), 'Rasalgethi': (3280, 280)}
+# O/B 型星受红化影响，B−V 推温度严重偏低：改用光谱型→温度（K）
+OB = {'O': ([3, 5, 8, 9, 10], [44500, 40000, 35000, 32500, 29500]), 'B': ([0, 0.5, 1, 2, 3, 5, 7, 8, 9, 10], [29500, 27500, 25000, 21000, 18000, 15400, 13000, 12000, 10700, 9700])}
+def spT(sp):
+    m = re.match(r'^(?:s?d|sg|g)?([OB])(\d(?:\.\d)?)', (sp or '').strip())
+    return float(np.interp(float(m[2]), *OB[m[1]])) if m else None
 rows = list(csv.DictReader(open(get('hyg.csv'), newline='')))
 F = lambda v, d=float('nan'): d if v is None or v == '' else float(v)
 S = []      # dict(x,y,z, M, bv, hip, name…)
@@ -145,7 +156,8 @@ for r in rows:
     if nm == 'Mira': M = 6.47 - 5*math.log10(d/10) - 3.0; mag = 3.5   # 取近极大亮度
     if nm == 'Cygnus X-1': v = v / np.linalg.norm(v) * 2220; d = 2220; M = mag - 5*math.log10(d/10) - 3.0
     if nm == 'Betelgeuse': pass
-    S.append(dict(p=v, M=M, bv=min(max(bv, -0.4), 3.5), hip=hip, name=nm, mag=mag, d=d, sp=r['spect'], bayer=r['bayer'], flam=r['flam'], con=r['con'], gl=r['gl'], hd=r['hd']))
+    sp0 = SPFIX.get(nm, r['spect'])
+    S.append(dict(p=v, M=M, bv=min(max(bv, -0.4), 3.5), hip=hip, name=nm, mag=mag, d=d, sp=sp0, bayer=r['bayer'], flam=r['flam'], con=r['con'], gl=r['gl'], hd=r['hd']))
     if hip and hip not in seen_hip: seen_hip[hip] = S[-1]
 print('HYG', len(rows), '→', len(S))
 for en, cn, sub, ra, dec, d, V, bv, R, T, sp, desc, alias, hip in EXTRA:
@@ -161,9 +173,12 @@ for h, (cn, sub, desc) in EXO.items():
     # 与 HYG 里的同一颗星合并
     near = min(S, key=lambda s: float(((s['p']/max(s['d'], 1e-9) - p/d)**2).sum())); sep = math.degrees(float(np.linalg.norm(near['p']/max(near['d'], 1e-9) - p/d)))*3600
     V = F(r['vmag'], 25.0); bv = float(np.interp(T, [2500, 2900, 3500, 4500, 5000, 5800, 6500, 7500, 10000], [2.1, 1.85, 1.5, 1.1, 0.9, 0.65, 0.45, 0.28, 0.0]))
-    info = dict(cn=cn, sub=sub, desc=desc, R=F(r['rad'], 0.15) if not h.startswith('PSR') else 1.5e-5, T=T, exo=int(float(r['np'])), xname=h)
+    en = {'KOI-351': 'Kepler-90', 'bet Pic': 'Beta Pictoris'}.get(h, h)
+    info = dict(en=en, cn=cn, sub=sub, desc=desc, R=F(r['rad'], 0.15) if not h.startswith('PSR') else 1.5e-5, T=T, exo=int(float(r['np'])), xname=h)
     if sep < 60 and abs(near['mag'] - V) < 1.5 and not near['name'].startswith('Sol'):
-        near.update(info); near['name'] = near['name'] or h; print('  合并', h, near['hip'], f'{sep:.1f}″')
+        near.update(info); near['name'] = near['name'] or h
+        if h in ('GJ 1214', 'LHS 1140'): near.update(p=p, d=d, M=near['mag'] - 5*math.log10(d/10))   # HYG 用旧视差，换成 Gaia
+        print('  合并', h, near['hip'], f'{sep:.1f}″')
     else: S.append(dict(p=p, M=V - 5*math.log10(d/10), bv=bv, hip=0, name=h, mag=V, d=d, sp=r['sp'], bayer='', flam='', con='', gl='', hd='', **info))
 
 # 重要性：地球上看得亮 或 本身光度高 → 排前面（低画质时先丢弃尾部）
@@ -196,7 +211,7 @@ def bc(T):
     if x < 3.70: return -0.190537291496456e5+0.155144866764412e5*x-0.421278819301717e4*x*x+0.381476328422343e3*x**3
     if x < 3.90: return -0.370510203809015e5+0.385672629965804e5*x-0.150651486316025e5*x*x+0.261724637119416e4*x**3-0.170623810323864e3*x**4
     return -0.118115450538963e6+0.137145973583929e6*x-0.636233812100225e5*x*x+0.147412923562646e5*x**3-0.170587278406872e4*x**4+0.788731721804990e2*x**5
-def fmt(v): return f'{v:.3g}' if v < 100 else (f'{v:,.0f}' if v < 1e4 else f'{v/1e4:.3g} 万')
+def fmt(v): return f'{v:.3g} ' if v < 100 else (f'{v:,.0f} ' if v < 1e4 else f'{float(f"{v/1e4:.3g}"):,.10g} 万')
 def lyf(d): d *= LY; return f'{d:.2f} 光年' if d < 20 else (f'{d:.0f} 光年' if d < 1e4 else f'{d/1e4:.2f} 万光年')
 T_ = []
 for i, s in enumerate(S):
@@ -204,9 +219,10 @@ for i, s in enumerate(S):
     if not nm or nm == 'Sol': continue
     if 'cn' not in s and CN.get(nm) is None: continue
     if nm == "Babcock's star": continue
-    lit = LIT.get(nm); T = s.get('T') or (lit[1] if lit else teff(s['bv'])); 
+    lit = LIT.get(nm); T = s.get('T') or (lit[1] if lit else FIXTR[nm][0] if nm in FIXTR else spT(s['sp']) or teff(s['bv']))
     L = 10**(-0.4*(s['M'] + bc(T) - 4.74)); R = s.get('R') or (lit[0] if lit else math.sqrt(L)*(5772/T)**2)
-    if s.get('R') or lit: L = R*R*(T/5772)**4
+    if nm in FIXTR: R = FIXTR[nm][1]
+    if s.get('R') or lit or nm in FIXTR: L = R*R*(T/5772)**4
     b = s['bayer']; g = ''
     if b:
         q = b.split('-'); g = GREEK.get(q[0], ''); g += ('¹²³⁴⁵⁶⁷⁸⁹'[int(q[1])-1] if len(q) > 1 and q[1].isdigit() else '') if g else ''
@@ -220,31 +236,36 @@ for i, s in enumerate(S):
         sp = (s['sp'] or '?')[0]; kind = {'O':'炽热的蓝色','B':'蓝白色','A':'白色','F':'黄白色','G':'黄色','K':'橙色','M':'红色'}.get(sp, '')
         size = '超巨星' if R > 60 and L > 5e3 else '巨星' if R > 7 else '白矮星' if R < 0.03 else '亚巨星' if R > 3 and T < 7000 else '红矮星' if T < 3900 else '恒星'
         if size == '红矮星': kind = ''
-        desc = f"位于{con or '银河系'}的一颗{kind}{size}，距离约 {lyf(s['d'])}，光度约为太阳的 {fmt(L)} 倍，半径约为太阳的 {fmt(R)} 倍。"
+        desc = f"位于{con or '银河系'}的一颗{kind}{size}，距离约 {lyf(s['d'])}，光度约为太阳的 {fmt(L)}倍，半径约为太阳的 {fmt(R)}倍。"
     nearstar = s['d'] < 4.5; near2 = s['d'] < 8
     pr = 14 + max(0, 4.2 - s['mag'])*7 + (18 if nearstar else 0) + (8 if s.get('desc') or lit else 0)
-    T_.append(dict(i=i, cn=cn, en=nm if nm != s.get('xname') else nm, sub=sub, al=sorted(set(al)), R=round(R, 5), T=round(T), L=float(f'{L:.3g}'), d=round(s['d'], 4), m=round(s['mag'], 2), M=round(s['M'], 2), sp=s['sp'], desc=desc, pr=round(min(pr, 62)), **({'exo': s['exo']} if s.get('exo') else {})))
+    T_.append(dict(i=i, cn=cn, en=s.get('en') or {'Onkaria': 'Orkaria'}.get(nm, nm), sub=sub, al=sorted(set(al)), R=round(R, 5), T=round(T), L=float(f'{L:.3g}'), d=round(s['d'], 4), m=round(s['mag'], 2), M=round(s['M'], 2), sp=s['sp'], desc=desc, pr=round(min(pr, 62)), **({'exo': s['exo']} if s.get('exo') else {})))
 print('命名目标', len(T_), '未译', [s['name'] for s in S if s['name'] and s['name'] not in CN and 'cn' not in s][:0])
 json.dump(dict(n=N, cons=cons, stars=T_, conNames=CON), open(f'{ROOT}/data/stars_meta.json', 'w'), ensure_ascii=False, separators=(',', ':'))
 print('stars_meta.json', os.path.getsize(f'{ROOT}/data/stars_meta.json'))
 
 # —— 背景银河（银道坐标，中心 l=0，l 向左增加）：裁取 |b|<=50°，sqrt 编码 ——
-if '--nosky' not in sys.argv:
+def sky(src, width, out, q):
     import OpenEXR
     from PIL import Image
     from scipy.ndimage import gaussian_filter
-    a = OpenEXR.File(get('milkyway_gal.exr')).channels()['RGB'].pixels[..., :3].astype('f4'); H_, W_ = a.shape[:2]
+    a = OpenEXR.File(get(src)).channels()['RGB'].pixels[..., :3].astype('f4'); H_, W_ = a.shape[:2]; z = W_/4096
+    a *= z*z                                       # EXR 存的是每像素通量：8K 像素面积是 4K 的 1/4，换算到同一面亮度（实测比值 0.242）
+    G_ = lambda x, s: gaussian_filter(x, s if x.ndim == 2 else (s, s, 0), mode=('nearest', 'wrap') if x.ndim == 2 else ('nearest', 'wrap', 'nearest'))
     # 压制残余点源：远亮于局部均值的像素收回去
     for c in range(3):
-        for sg, k in ((3, 1.5), (1.2, 1.35)):
-            bl = gaussian_filter(a[..., c], sg, mode=('nearest', 'wrap')); a[..., c] = np.minimum(a[..., c], bl*k)
+        for sg, k in ((3*z, 1.5), (1.2*z, 1.35)):
+            a[..., c] = np.minimum(a[..., c], G_(a[..., c], sg)*k)
     # 低亮度处噪声大：按亮度在强平滑与原图之间混合
-    lum = gaussian_filter(a.mean(-1), 8, mode=('nearest', 'wrap'))[..., None]
-    sm = gaussian_filter(a, (9, 9, 0), mode=('nearest', 'wrap', 'nearest')); md = gaussian_filter(a, (2.0, 2.0, 0), mode=('nearest', 'wrap', 'nearest')); a0 = gaussian_filter(a, (0.6, 0.6, 0), mode=('nearest', 'wrap', 'nearest'))
+    lum = G_(a.mean(-1), 8*z)[..., None]; sm = G_(a, 9*z); md = G_(a, 2.0*z); a0 = G_(a, 0.6*z)
     k = np.clip((lum - 0.008)/0.03, 0, 1); k2 = np.clip((lum - 0.03)/0.05, 0, 1); a = sm*(1-k) + (md*(1-k2) + a0*k2)*k
     r0, r1 = int(H_*(40/180)), int(H_*(140/180)); a = a[r0:r1]
     # 去掉高银纬均匀底光，并按亮度压缩高光（保留色相，核球不削顶）
     a = np.maximum(a - 0.006, 0); L = a.max(-1, keepdims=True); a = a*(1.45/(L + 0.45))
-    im = Image.fromarray((np.sqrt(np.clip(a, 0, 1))*255 + 0.5).astype('u1')).resize((4096, 1024), Image.LANCZOS)
-    im.save(f'{ROOT}/textures/sky/milkyway.jpg', quality=90, optimize=True, subsampling=0)
-    print('milkyway.jpg', os.path.getsize(f'{ROOT}/textures/sky/milkyway.jpg'))
+    rng = np.random.default_rng(1); v = np.sqrt(np.clip(a, 0, 1))*255 + rng.random(a.shape)          # 抖动防色带
+    im = Image.fromarray(v.clip(0, 255).astype('u1'))
+    if im.size[0] != width or im.size[1] % 4: im = im.resize((width, round(width/3.6/4)*4), Image.LANCZOS)
+    p = f'{ROOT}/textures/sky/{out}'; im.save(p, quality=q, optimize=True); print(out, im.size, os.path.getsize(p))
+if '--nosky' not in sys.argv:
+    sky('milkyway_gal.exr', 4096, 'milkyway.jpg', 88)
+    if '--sky8k' in sys.argv: sky('milkyway_gal_8k.exr', 8192, 'milkyway_8k.jpg', 88)

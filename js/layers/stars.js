@@ -14,7 +14,7 @@ export function starColor(T, sat = 1.25) {
 }
 export const bvToT = (bv) => 4600 * (1 / (0.92 * bv + 1.7) + 1 / (0.92 * bv + 0.62));
 const bolCorr = (T) => { const x = Math.log10(clamp(T, 2300, 45000)); return x < 3.7 ? -0.190537291496456e5 + 0.155144866764412e5 * x - 0.421278819301717e4 * x * x + 0.381476328422343e3 * x ** 3 : x < 3.9 ? -0.370510203809015e5 + 0.385672629965804e5 * x - 0.150651486316025e5 * x * x + 0.261724637119416e4 * x ** 3 - 0.170623810323864e3 * x ** 4 : -0.118115450538963e6 + 0.137145973583929e6 * x - 0.636233812100225e5 * x * x + 0.147412923562646e5 * x ** 3 - 0.170587278406872e4 * x ** 4 + 0.78873172180499e2 * x ** 5; };
-const sig = (v) => (v >= 1e4 ? (v / 1e4).toPrecision(3).replace(/\.?0+$/, '') + ' 万' : v >= 100 ? Math.round(v).toLocaleString('en') : String(+v.toPrecision(3)));
+const sig = (v) => (v >= 1e4 ? String(+(v / 1e4).toPrecision(3)) + ' 万' : v >= 100 ? Math.round(v).toLocaleString('en') : String(+v.toPrecision(3)));
 const ly = (pc) => { const d = pc * 3.261563777; return d < 100 ? `${d.toFixed(2)} 光年` : d < 1e4 ? `${Math.round(d)} 光年` : `${(d / 1e4).toFixed(2)} 万光年`; };
 const spDesc = (T) => (T > 30000 ? '炽热的蓝色' : T > 10000 ? '蓝白色' : T > 7300 ? '白色' : T > 6000 ? '黄白色' : T > 5200 ? '黄色' : T > 3900 ? '橙色' : '红色');
 
@@ -46,13 +46,15 @@ const BODY_FRAG = /* glsl */`${NOISE}
 uniform vec3 col,colHot;uniform float t,fade,ext,cell,rough,glow,px;uniform mat3 rot;varying vec2 q;
 void main(){float r=length(q);float aa=1.5/px;float disc=1.-smoothstep(1.-aa,1.+aa*.3,r);vec3 o=vec3(0);
  if(r<1.){float mu=sqrt(1.-r*r);vec3 n=rot*vec3(q,mu);
-  float g=fbm(n*cell+vec3(0,t*.03,0)),g2=fbm(n*cell*3.1+g*2.+vec3(t*.05,0,0));
-  float s=clamp(.5+(g-.47)*2.2+(g2-.47)*1.1,0.,1.);
-  float ld=1.-.62*(1.-mu)-.18*(1.-mu)*(1.-mu);                                    // 临边昏暗
-  vec3 c=mix(col*col*1.02,colHot,s*rough+(1.-rough)*.6);c=mix(c*c,c,clamp(ld,0.,1.));
-  float spots=smoothstep(.62,.78,fbm(n*cell*.55+31.))*rough*.55;
-  o=c*ld*(1.-spots)*(.75+.55*s*rough)*1.25;}
- float h=max(r-1.,0.);vec3 cor=col*(.42*exp(-h*7.)+.10*exp(-h*1.7))*glow*smoothstep(ext,ext*.45,r);
+  vec3 w=vec3(vnoise(n*cell*.7+t*.02),vnoise(n*cell*.7+9.),vnoise(n*cell*.7+23.))-.5;
+  float g=fbm(n*cell+w*1.4+vec3(0,t*.03,0)),g2=fbm(n*cell*3.7+g*2.5+vec3(t*.05,0,0)),g3=px>120.?vnoise(n*cell*17.+g2*3.+t*.12):.5;
+  float s=clamp(.5+(g-.47)*2.3+(g2-.47)*1.7+(g3-.5)*.35,0.,1.);                    // 对流元：大尺度翻腾 + 米粒
+  float ld=1.-.72*(1.-mu)-.16*(1.-mu)*(1.-mu);                                    // 临边昏暗：越靠边看到的层越高、越冷
+  vec3 lim=col*col*mix(vec3(1),col,.6);vec3 c=mix(lim,mix(col,colHot,.35+.65*s*rough+(1.-rough)*.35),smoothstep(-.1,.75,mu));
+  float spot=smoothstep(.60,.80,fbm(n*cell*.55+31.))*rough*.6*smoothstep(.1,.5,mu);
+  o=c*ld*(1.-spot)*mix(1.,.45+1.05*s,rough*.85)*1.75;}
+ float h=max(r-1.,0.),a=atan(q.y,q.x+1e-6);float ray=.55+.9*vnoise(vec3(cos(a)*2.6,sin(a)*2.6,t*.04+h*.35))*vnoise(vec3(cos(a)*7.,sin(a)*7.,3.-t*.03));
+ vec3 cor=col*(.55*exp(-h*22.)+.13*exp(-h*4.2)*ray*1.6+.018/(1.+h*h*3.))*glow*smoothstep(ext,ext*.4,r);
  o=o*disc+cor*(1.-disc);gl_FragColor=vec4(o*fade,disc*fade);}`;
 
 export default class Stars {
@@ -91,11 +93,13 @@ export default class Stars {
     this.bu = { c: U(new THREE.Vector3()), rad: U(1), ext: U(5), col: U(new THREE.Vector3(1, 1, 1)), colHot: U(new THREE.Vector3(1, 1, 1)), t: U(0), fade: U(1), cell: U(4), rough: U(0.7), glow: U(1), px: U(10), rot: U(new THREE.Matrix3()) };
     this.body = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms: this.bu, vertexShader: BODY_VERT, fragmentShader: BODY_FRAG, transparent: true, depthWrite: false, depthTest: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor })); this.body.frustumCulled = false; this.body.visible = false; this.body.renderOrder = 10; this.scene.add(this.body);
     this.made = new Map();
+    // 4K 先用，空闲后换 8K
+    if (engine.renderer.capabilities.maxTextureSize >= 8192) setTimeout(() => { if (engine.quality.mode === 'low') return; engine.loader.texture('textures/sky/milkyway_8k.jpg', { srgb: false, repeat: true, aniso: 4 }).then((t) => { const u = this.sky.material.uniforms.t, o = u.value; engine.renderer.initTexture(t); u.value = t; o.dispose(); }).catch(() => {}); }, 6000);
   }
 
   posOf(i) { return [this.P[i * 3] * PC, this.P[i * 3 + 1] * PC, this.P[i * 3 + 2] * PC]; }
   #facts(o) {
-    const f = [['距离', ly(o.d)], ['视星等', o.m.toFixed(2)], ['绝对星等', o.M.toFixed(2)], ['表面温度', `${o.T.toLocaleString('en')} K`], ['半径', `${sig(o.R)} 倍太阳`], ['光度', `${sig(o.L)} 倍太阳`]];
+    const f = [['距离', ly(o.d)], ['视星等', o.m.toFixed(2)], ['绝对星等', o.M.toFixed(2)], ['表面温度', `${o.T.toLocaleString('en')} K`], ['半径', o.R < 1e-3 ? `约 ${(o.R * 695700).toFixed(0)} 公里` : `${sig(o.R)}${o.R >= 1e4 ? '' : ' '}倍太阳`], ...(o.L < 1e-4 ? [] : [['光度', `${sig(o.L)}${o.L >= 1e4 ? '' : ' '}倍太阳`]])];
     if (o.sp) f.splice(3, 0, ['光谱型', o.sp]); if (o.exo) f.unshift(['已知行星', `${o.exo} 颗`]); return f;
   }
   #target(o) {
