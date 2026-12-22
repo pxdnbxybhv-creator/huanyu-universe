@@ -105,11 +105,11 @@ export class Engine {
     // 竖屏时加大垂直视场，让水平方向不至于太窄
     this.fov = this.aspect >= 1 ? 48 : clamp(48 / this.aspect ** 0.55, 48, 70);
     this.focal = h / 2 / Math.tan((this.fov * Math.PI) / 360);
-    const base = Math.min(devicePixelRatio || 1, 2), cap = Math.sqrt(3.6e6 / (w * h));
+    const base = Math.min(devicePixelRatio || 1, 2), cap = Math.sqrt(4.2e6 / (w * h));
     this.pr = Math.max(0.6, Math.min(base, cap) * q.scale);
     const W = Math.round(w * this.pr), H = Math.round(h * this.pr);
-    this.renderer.setSize(W, H, false); // 高分屏像素已够细，2× 多重采样足矣；省下的显存对 iPad Safari 很关键
-    this.post.setSize(W, H, this.msaa ?? (this.pr >= 1.6 ? 2 : 4));
+    this.renderer.setSize(W, H, false);
+    this.post.setSize(W, H, this.msaa ?? (q.scale < 0.8 ? 2 : 4));   // 自动画质降档后同时减半多重采样
     this.camera3.fov = this.fov; this.camera3.aspect = this.aspect;
   }
   setQuality(mode) {

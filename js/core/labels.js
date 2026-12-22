@@ -1,8 +1,11 @@
 // 屏幕标签：按优先级贪心避让的 DOM 标签池。
 const POOL = 44;
+// 估算文字宽度：汉字等宽，拉丁字母约 0.58 字宽
+const textW = (s, px) => { let n = 0; for (const ch of s) n += ch.charCodeAt(0) > 0x2e80 ? 1 : 0.58; return n * px; };
 export class Labels {
   constructor(root) {
     this.root = root; this.max = 30; this.enabled = true; this.shown = new Map(); this.free = []; this.next = 0; this.cands = [];
+    this.avoid = [];                                        // 界面占用的矩形 [左,上,右,下]，标签会绕开
     for (let i = 0; i < POOL; i++) {
       const el = document.createElement('div'); el.className = 'lbl'; el.innerHTML = '<i></i><b></b><span></span>';
       root.appendChild(el); this.free.push(el);
@@ -14,12 +17,12 @@ export class Labels {
     const by = new Map(cands.map((c) => [c.t.id, c]));
     if (now >= this.next) {
       this.next = now + 130;
-      const keep = new Set(), boxes = [];
+      const keep = new Set(), boxes = [...this.avoid];
       if (this.enabled) {
         const sorted = [...cands].sort((a, b) => this.score(b, selected) - this.score(a, selected));
         for (const c of sorted) {
           if (keep.size >= this.max) break;
-          const w = Math.max(c.t.name.length * 14, (c.t.sub?.length ?? 0) * 7) + 18, h = c.t.sub ? 34 : 20, off = Math.min(c.px, 160);
+          const w = textW(c.t.name, 13.5) + (c.t.sub ? textW(c.t.sub, 11.5) + 6 : 0) + 20, h = 20, off = Math.min(c.px, 160);
           const b = [c.x + off * 0.7 - 6, c.y - off * 0.7 - h / 2 - 4, c.x + off * 0.7 + w, c.y - off * 0.7 + h / 2 + 4];
           if (boxes.some((o) => b[0] < o[2] && b[2] > o[0] && b[1] < o[3] && b[3] > o[1])) continue;
           boxes.push(b); keep.add(c.t.id);

@@ -1,0 +1,62 @@
+// 离线：注册 service worker；按 offline.json 清单把全部内容存到这台设备。
+import { h, text, store } from './dom.js';
+import { mb } from './format.js';
+
+const BASE = new URL('../../', import.meta.url);
+/** 不允许 service worker 的环境（沙盒 iframe、http、无痕）返回 null */
+const worker = () => { try { return isSecureContext && globalThis.caches ? navigator.serviceWorker ?? null : null; } catch { return null; } };
+
+export function register(loading) {
+  const sw = worker(); if (!sw || new URLSearchParams(location.search).has('only')) return;
+  loading.then(() => sw.register(new URL('sw.js', BASE), { updateViaCache: 'none' })).then(() => sw.ready).then((r) => {
+    // 首次访问时资源先于 service worker 载入，补存一份
+    r.active?.postMessage({ type: 'warm', urls: performance.getEntriesByType('resource').map((x) => x.name).filter((u) => u.startsWith(BASE.href)) });
+  }).catch(() => {});
+}
+
+export class Offline {
+  constructor() {
+    this.b = h('b'); this.s = h('small'); this.bar = h('i.fill');
+    this.el = h('button.set.dl', { hidden: true, onclick: () => (this.run ? this.stop() : this.start()) }, h('span', null, this.b, this.s, h('i.track', { 'aria-hidden': 'true' }, this.bar)));
+  }
+  async list() { const r = await fetch(new URL('offline.json', BASE), { cache: 'no-cache' }); if (!r.ok) throw new Error('没有清单'); return r.json(); }
+  async cache() { const k = (await caches.keys()).find((n) => n.startsWith('huanyu-')); return k ? caches.open(k) : null; }
+  say(a, b, p) { text(this.b, a); text(this.s, b); this.bar.style.transform = `scaleX(${p ?? 0})`; this.bar.parentElement.hidden = p == null; }
+
+  /** 打开设置时刷新状态 */
+  async refresh() {
+    if (!worker() || this.run) return;
+    try {
+      const L = (this.L = await this.list()), c = await this.cache(), have = new Set(c ? (await c.keys()).map((q) => q.url) : []);
+      const all = L.files.reduce((n, f) => n + f[1], 0), left = L.files.filter(([p]) => p !== 'index.html' && !have.has(new URL(p, BASE).href)).reduce((n, f) => n + f[1], 0);
+      this.el.hidden = false; if (this.run) return;
+      if (!left && store.get('offline') === L.v) this.say('已可离线观看', `${mb(all)} MB 已存在这台设备上`);
+      else if (!left) this.say('核对离线内容', '内容有过更新，点一下补齐');
+      else this.say('下载全部以便离线观看', left < all * 0.98 ? `还差 ${mb(left)} MB，共 ${mb(all)} MB` : `共 ${mb(all)} MB，建议使用无线局域网`);
+    } catch { this.el.hidden = true; }
+  }
+  stop() { this.run?.abort(); this.run = null; this.refresh(); }
+  async start() {
+    const L = this.L; if (!L) return; const ac = (this.run = new AbortController()), all = L.files.reduce((n, f) => n + f[1], 0); let got = 0, bad = 0, shown = 0;
+    const show = () => { const t = performance.now(); if (t - shown < 120) return; shown = t; this.say('正在下载，点一下可暂停', `${mb(got)} / ${mb(all)} MB`, Math.min(1, got / all)); };
+    this.say('正在下载，点一下可暂停', `0 / ${mb(all)} MB`, 0); navigator.storage?.persist?.().catch(() => {});
+    try {
+      const c = await this.cache() ?? await caches.open('huanyu-v1'), own = !navigator.serviceWorker.controller, q = [...L.files];
+      const work = async () => {
+        for (let f; (f = q.shift()) && !ac.signal.aborted;) {
+          const url = new URL(f[0], BASE).href; let n = 0;
+          try {
+            const r = await fetch(url, { signal: ac.signal }); if (!r.ok) throw new Error(r.status);
+            const put = own ? c.put(url, r.clone()) : null, rd = r.body.getReader();          // 受控时由 service worker 负责存
+            for (;;) { const { done, value } = await rd.read(); if (done) break; n += value.length; got += value.length; show(); }
+            await put;
+          } catch (e) { if (ac.signal.aborted) return; bad++; got += Math.max(0, f[1] - n); console.warn('离线下载', f[0], e); }
+        }
+      };
+      await Promise.all([work(), work(), work(), work()]);
+      if (ac.signal.aborted) return;
+      this.run = null; if (!bad) store.set('offline', L.v);
+      setTimeout(() => (bad ? this.say('有几项没有下载成功', '检查网络后再点一次') : this.refresh()), 700);     // 等最后几个文件写完
+    } catch (e) { this.run = null; console.warn(e); this.say('没能完成下载', '可能是存储空间不足，稍后再试'); }
+  }
+}

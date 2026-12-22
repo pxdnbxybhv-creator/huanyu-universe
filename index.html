@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>寰宇</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="description" content="从地球一路退到可观测宇宙的边缘：跨越二十个数量级、可以用手指缩放的宇宙模型。">
+<meta name="theme-color" content="#000000">
+<meta name="color-scheme" content="dark">
+<meta name="format-detection" content="telephone=no,date=no,address=no">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="寰宇">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/svg+xml" href="icons/icon.svg">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="apple-touch-icon" sizes="180x180" href="icons/icon-180.png">
+<link rel="stylesheet" href="css/app.css">
+<script>if (/[?&]ui=0(&|$)/.test(location.search)) document.documentElement.className = 'noui';</script>
+<script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script>
+<link rel="modulepreload" href="vendor/three.module.min.js">
+<link rel="modulepreload" href="js/core/engine.js">
+<link rel="modulepreload" href="js/ui/ui.js">
+</head>
+<body>
+<canvas id="gl"></canvas>
+<div id="labels" aria-hidden="true"></div>
+<div id="ui">
+  <div id="intro"><div class="box"><h1 aria-label="寰宇"><span>寰</span><span>宇</span></h1><p class="tag">从地球，到可观测宇宙的边缘</p><p class="msg" id="boot">正在载入</p></div></div>
+</div>
+<script>
+// 太旧的系统：给一句明白话，而不是永远的黑屏
+(function () {
+  var why = '', c;
+  try { c = document.createElement('canvas').getContext('webgl2'); } catch (e) { c = null; }
+  if (!(window.HTMLScriptElement && HTMLScriptElement.supports && HTMLScriptElement.supports('importmap'))) why = '这台设备的系统版本太旧。请把 iPadOS 或 iOS 更新到 16.4 以上，再用 Safari 打开。';
+  else if (!c) why = '浏览器没有开启三维绘图（WebGL 2）。请换用 Safari，或关闭“锁定模式”后重试。';
+  if (why) document.getElementById('boot').textContent = why;
+  if (c) { c = c.getExtension('WEBGL_lose_context'); if (c) c.loseContext(); }
+})();
+</script>
+<noscript><p style="position:fixed;inset:auto 0 20%;text-align:center">需要开启 JavaScript 才能观看。</p></noscript>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
