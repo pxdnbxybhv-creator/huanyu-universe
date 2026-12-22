@@ -19,7 +19,7 @@ export class Engine {
     this.jd = jdNow(); this.timeRate = 1 / 86400;            // 模拟时间：每秒前进多少天（默认实时）
     this.quality = { mode: 'auto', scale: 1, points: 1 };
     this.frame = { quality: this.quality, focus: this.cam.focus, cam: this.cam.pos, quat: this.cam.quat };
-    this.t = 0; this.ema = 16; this.slow = 0; this.fast = 0; this.running = false; this.tick = 0;
+    this.t = 0; this.restAt = Infinity; this.ema = 16; this.slow = 0; this.fast = 0; this.running = false; this.tick = 0;
     this.gestures = new Gestures(canvas, this.cam, {
       tap: (x, y) => this.select(this.pick(x, y)),
       doubleTap: (x, y) => { const t = this.pick(x, y); if (t) { this.select(t); this.flyTo(t); } else this.zoomTo(this.cam.logD - 0.8, { duration: 0.7 }); },
@@ -28,6 +28,7 @@ export class Engine {
     this.loader.onprogress = (p) => this.emit('progress', p);
     new ResizeObserver(() => this.resize()).observe(canvas); this.resize();
     document.addEventListener('visibilitychange', () => { this.last = 0; });
+    canvas.addEventListener('webglcontextrestored', () => this.emit('contextrestored'));
   }
 
   // —— 事件：'state'(约 12Hz) 'select' 'arrive' 'progress' 'interrupt' 'layer' 'option' ——
@@ -104,10 +105,11 @@ export class Engine {
     // 竖屏时加大垂直视场，让水平方向不至于太窄
     this.fov = this.aspect >= 1 ? 48 : clamp(48 / this.aspect ** 0.55, 48, 70);
     this.focal = h / 2 / Math.tan((this.fov * Math.PI) / 360);
-    const base = Math.min(devicePixelRatio || 1, 2), cap = Math.sqrt(3.9e6 / (w * h));
+    const base = Math.min(devicePixelRatio || 1, 2), cap = Math.sqrt(3.6e6 / (w * h));
     this.pr = Math.max(0.6, Math.min(base, cap) * q.scale);
     const W = Math.round(w * this.pr), H = Math.round(h * this.pr);
-    this.renderer.setSize(W, H, false); this.post.setSize(W, H, this.msaa ?? 4);
+    this.renderer.setSize(W, H, false); // 高分屏像素已够细，2× 多重采样足矣；省下的显存对 iPad Safari 很关键
+    this.post.setSize(W, H, this.msaa ?? (this.pr >= 1.6 ? 2 : 4));
     this.camera3.fov = this.fov; this.camera3.aspect = this.aspect;
   }
   setQuality(mode) {
@@ -122,11 +124,19 @@ export class Engine {
     else if (this.ema < 18) { this.slow = 0; if (++this.fast > 600 && this.t - (this.dropped ?? -99) > 40) { this.fast = 0; if (q.points < 1) q.points = Math.min(1, q.points * 1.25); else if (q.scale < 1) { q.scale = Math.min(1, q.scale * 1.12); this.resize(); } } }
     else this.slow = Math.max(0, this.slow - 1);
   }
-  start() { if (this.running) return; this.running = true; this.last = 0; const loop = (now) => { if (!this.running) return; requestAnimationFrame(loop); this.step(now); }; requestAnimationFrame(loop); }
+  start() { if (this.running) return; this.running = true; this.last = 0; const loop = (now) => { if (!this.running) return; requestAnimationFrame(loop); if (!this.#resting(now)) this.step(now); }; requestAnimationFrame(loop); }
+
+  /** 画面静止数秒后隔帧渲染，省电、降温 */
+  #resting(now) {
+    const c = this.cam, still = !c.held && !c.flight && !c.autoRotate && Math.abs(c.vy) + Math.abs(c.vp) + Math.abs(c.vz) < 0.002 && Math.abs(this.timeRate) < 0.01 && !this.busy;
+    if (!still) this.restAt = now + 4000;
+    if (now < this.restAt) return false;
+    return (this.skipped = !this.skipped);
+  }
 
   step(now) {
     const ms = this.last ? now - this.last : 16; this.last = now; const dt = Math.min(ms, 100) / 1000;
-    if (!document.hidden) this.#adapt(ms);
+    if (!document.hidden && !(now > this.restAt)) this.#adapt(ms);
     this.t += dt; this.jd += this.timeRate * dt; this.tick++;
     this.cam.update(dt, this.jd);
     const c = this.cam, f = this.frame, R = Math.hypot(c.pos[0], c.pos[1], c.pos[2]);

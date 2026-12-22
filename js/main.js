@@ -21,6 +21,23 @@ if (Q.get('ui') !== '0') {
   import('./ui/ui.js').then((m) => m.start(engine, loading)).catch((e) => { errors.push(`ui: ${e.stack || e}`); console.error(e); });
 }
 engine.start();
+
+// iPadOS 在后台可能回收 WebGL 上下文；恢复后带着当前视角重新载入最稳妥。
+const SAVE = 'huanyu.resume';
+engine.on('contextrestored', () => {
+  const c = engine.cam;
+  try {
+    const old = JSON.parse(sessionStorage.getItem(SAVE) ?? 'null');
+    if (old && Date.now() - old.at < 30000) return;
+    sessionStorage.setItem(SAVE, JSON.stringify({ at: Date.now(), target: c.target?.id, logD: c.logD, yaw: c.yaw, pitch: c.pitch }));
+  } catch { return; }
+  location.reload();
+});
+if (Q.get('fps') === '1') {
+  const el = document.createElement('pre'); el.style.cssText = 'position:fixed;right:12px;bottom:12px;margin:0;font:12px/1.4 ui-monospace,monospace;color:#fff;pointer-events:none;z-index:99';
+  document.body.appendChild(el);
+  engine.on('state', () => { const i = engine.renderer.info.render, q = engine.quality; el.textContent = `${(1000 / engine.ema).toFixed(0)} fps  ×${engine.pr.toFixed(2)}  点 ${(i.points / 1e3) | 0}k  三角 ${(i.triangles / 1e3) | 0}k  调用 ${i.calls}  点数比 ${q.points.toFixed(2)}`; });
+}
 loading.then(async () => {
   engine.cam.target ??= home();
   if (Q.has('jd')) engine.jd = num('jd');
@@ -30,5 +47,9 @@ loading.then(async () => {
   }
   for (const kv of (Q.get('opt') ?? '').split(',').filter(Boolean)) { const [l, k, v] = kv.split(/[.:]/); engine.setOption(l, k, v === '1' || v === 'true' ? true : v === '0' || v === 'false' ? false : isNaN(+v) ? v : +v); }
   if (Q.has('sel')) engine.select(Q.get('sel'));
+  try {
+    const v = JSON.parse(sessionStorage.getItem(SAVE) ?? 'null');
+    if (v?.logD && Date.now() - v.at < 60000 && !Q.has('target')) { const c = engine.cam; c.target = engine.targets.get(v.target) ?? home(); c.logD = v.logD; c.yaw = v.yaw; c.pitch = v.pitch; engine.resumed = true; }
+  } catch { /* 沙盒内可能没有 sessionStorage */ }
   window.__ready = true;
 });
