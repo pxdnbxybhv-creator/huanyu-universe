@@ -33,15 +33,15 @@ void main(){vec4 v=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatri
  float near=1.-smoothstep(10.*pr,40.*pr,px);if(z<0.||w*near<.01){gl_Position=vec4(2.,2.,2.,1.);gl_PointSize=0.;return;}gl_PointSize=s*1.5;vC=color*fade*w*near*(px<mn?.45+.55*px/mn:1.);}`;
 const BH_FRAG = /* glsl */`precision highp float;precision highp sampler3D;in vec2 ndc;out vec4 o;uniform vec2 tanF;uniform sampler3D noi;uniform float t,fade,steps;uniform mat3 rot;uniform vec3 ro;
 // 长度单位=史瓦西半径。光子轨迹：a = -1.5 h² r / r^5；吸积流为几何厚、光学薄（类似 EHT 模型）
-vec4 flow(vec3 p,vec3 v,float ds){float r=length(p.xz),R=length(p),H=.28*r+.02,y=p.y/H;if(abs(y)>2.2||r>15.)return vec4(0);float e=exp(-y*y);
- float dens=e*smoothstep(1.35,2.9,R)*pow(max(R,2.)/3.,-1.9)*smoothstep(15.,8.,r);
+vec4 flow(vec3 p,vec3 v,float ds){float r=length(p.xz),R=length(p),H=.15*r+.02,y=p.y/H;if(abs(y)>2.2||r>15.)return vec4(0);float e=exp(-y*y);
+ float dens=e*smoothstep(1.7,3.1,R)*pow(max(R,2.)/3.,-1.7)*smoothstep(15.,8.,r);
  float om=.62/pow(max(r,1.6),1.5),a=atan(p.z,p.x)-t*om*1.4;                                      // 开普勒较差自转
  vec3 u=vec3(cos(a)*r,p.y*1.6,sin(a)*r);float n=textureLod(noi,u*.075,0.).r*.6+textureLod(noi,u*.19+.4,0.).g*.6;
  float sh=smoothstep(.30,.95,n);dens*=.18+1.9*sh*sh;
  float b=sqrt(clamp(.5/(max(r,2.)-.9),0.,.55));vec3 w=vec3(-p.z,0.,p.x)/max(r,.01)*b;             // 多普勒增亮与引力红移
- float g=sqrt(max(1.-1./max(R,1.02),0.))*sqrt(1.-b*b)/(1.+dot(w,v));float D=pow(max(g,0.),3.2);
+ float g=sqrt(max(1.-1./max(R,1.02),0.))*sqrt(1.-b*b)/(1.+dot(w,v));float D=pow(max(g,0.),2.7);
  float T=pow(max(R,2.)/3.,-.55)*g;vec3 c=mix(vec3(1.,.24,.05),vec3(1.,.62,.28),clamp(T*1.1-.15,0.,1.));c=mix(c,vec3(1.,.90,.76),clamp(T*1.2-.75,0.,1.));
- return vec4(c*dens*D*ds*1.15,dens*ds*.16);}
+ return vec4(c*dens*D*ds*.62,dens*ds*.20);}
 void main(){vec3 v=normalize(rot*vec3(ndc*tanF,-1.));float tc=-dot(ro,v);vec3 pc=ro+v*tc;float rq=length(pc);if(rq>17.||tc<-17.)discard;
  vec3 p=ro+v*max(length(ro)-18.,0.),h=cross(p,v);float h2=dot(h,h);vec3 C=vec3(0);float T=1.;bool cap=false;int n=int(steps);
  for(int i=0;i<140;i++){if(i>=n)break;float r2=dot(p,p),r=sqrt(r2);if(r<1.01){cap=true;break;}if(r>19.&&dot(p,v)>0.)break;
@@ -84,11 +84,11 @@ export default class MilkyWay {
     const cg = cloudGeo(700, () => { const q = R(), x = 0.55 * Math.sqrt(1 / ((R() * 0.97) ** (-2 / 3) - 1 + 1e-6)); return { p: sph(Math.min(x, 4) * 0.6, R), c: starColor(q < 0.04 ? 3900 : q < 0.5 ? 14000 + 9000 * R() : 6500 + 4000 * R(), 1.3), l: 0.15 + 14 * R() ** 7 }; });
     const mk = (geo) => { const u = { pr: U(1), fade: U(0), refD: U(1), scale: U(1), gain: U(1) }; const m = new THREE.Points(geo, new THREE.ShaderMaterial({ uniforms: u, vertexShader: CLOUD_VERT, fragmentShader: CLOUD_FRAG, ...ADD })); m.frustumCulled = false; m.visible = false; m.renderOrder = 4; this.root.add(m); return m; };
     this.gcCloud = mk(gg); this.ocClouds = [mk(cg), mk(cg)]; this.nsc = mk(gg);
-    this.ocs = NEBULAE.filter((q) => q.type !== 'none' && q.type !== 'ref' && q.type !== 'snr' && q.type !== 'pn').map((q) => ({ p: q.pc.map((v) => v * K), r: q.r * K * (q.type === 'oc' ? 0.8 : 0.42) }));
+    this.ocs = NEBULAE.filter((q) => ['hii', 'trif', 'ring', 'oc'].includes(q.type)).map((q) => ({ p: q.pc.map((v) => v * K), r: q.r * K * (q.type === 'oc' ? 0.8 : 0.42) }));
     this.gcp = gcs.map((q) => ({ p: q.p, r: Math.max(q.r, 1.5) * K, id: q.id }));
     // 星云
     this.nebs = NEBULAE.filter((q) => q.type !== 'oc' && q.type !== 'none').map((q) => ({ ...q, p: q.pc.map((v) => v * K), rk: q.r * K, mat: null })); this.nscene = new THREE.Scene(); this.ncam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1); this.nq = new THREE.PlaneGeometry(2, 2);
-    this.ncomp = new THREE.Mesh(this.nq, new THREE.ShaderMaterial({ uniforms: { t: U(null), ts: U(new THREE.Vector2()) }, vertexShader: 'varying vec2 vUv;void main(){vUv=position.xy*.5+.5;gl_Position=vec4(position.xy,0.,1.);}', fragmentShader: NEB_COMP, depthTest: false, depthWrite: false, transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.SrcAlphaFactor })); this.ncomp.frustumCulled = false; this.ncomp.renderOrder = 8; this.ncomp.visible = false; this.scene.add(this.ncomp);
+    this.ncomp = new THREE.Mesh(this.nq, new THREE.ShaderMaterial({ uniforms: { t: U(null), ts: U(new THREE.Vector2()) }, vertexShader: 'varying vec2 vUv;void main(){vUv=position.xy*.5+.5;gl_Position=vec4(position.xy,0.,1.);}', fragmentShader: NEB_COMP, depthTest: false, depthWrite: false, transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.SrcAlphaFactor })); this.ncomp.frustumCulled = false; this.ncomp.renderOrder = 3; this.ncomp.visible = false; this.scene.add(this.ncomp);
     // 旋臂标注线
     const lp = [], la = []; this.armT = [];
     for (const arm of ARMS) { const b0 = arm.nodes[0][0], b1 = arm.nodes[arm.nodes.length - 1][0], m = Math.ceil((b0 - b1) / 2); let prev = null; for (let i = 0; i <= m; i++) { const u = i / m, b = b0 + (b1 - b0) * u, q = betaToWorld(b, armRadius(arm, b)); if (prev && i % 3) { lp.push(...prev, ...q); const e = smoothstep(0, 0.08, u) * smoothstep(1, 0.9, u); la.push(e, e); } prev = q; } }
@@ -103,7 +103,7 @@ export default class MilkyWay {
   #center(ss) {
     this.gc = new THREE.Group(); this.scene.add(this.gc);
     this.bhMat = new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, uniforms: { rect: U(new THREE.Vector4()), tanF: U(new THREE.Vector2()), rot: U(new THREE.Matrix3()), ro: U(new THREE.Vector3(0, 0, 50)), noi: U(noise3D()), t: U(0), fade: U(1), steps: U(120) }, vertexShader: NEB_VERT, fragmentShader: BH_FRAG, transparent: true, depthTest: false, depthWrite: false, ...NEB_BLEND });
-    this.bhMesh = new THREE.Mesh(this.nq, this.bhMat); this.bhMesh.frustumCulled = false; this.bhMesh.renderOrder = 99; this.tilt = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(0.5, 0, 0.22));
+    this.bhMesh = new THREE.Mesh(this.nq, this.bhMat); this.bhMesh.frustumCulled = false; this.bhMesh.renderOrder = 99; this.tilt = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(-0.10, 0, 0.20));
     // 天球切平面基：N、E 与视线方向（世界坐标）
     const ra = 266.4168 * D, de = -29.0078 * D, w = (v) => { const l = Math.hypot(...v); return radecToWorld(Math.atan2(v[1], v[0]) / D, Math.asin(v[2] / l) / D, l); };
     const E = w([-Math.sin(ra), Math.cos(ra), 0]), Nn = w([-Math.sin(de) * Math.cos(ra), -Math.sin(de) * Math.sin(ra), Math.cos(de)]), Z = w([Math.cos(de) * Math.cos(ra), Math.cos(de) * Math.sin(ra), Math.sin(de)]);
@@ -130,13 +130,15 @@ export default class MilkyWay {
   update(f, cam) {
     const o = this.root.position, F = this.fade, g = this.g, d = f.d / KPC, pr = Math.max(f.pr, 0.8);
     // 从盘内看按真实星空压低曝光，飞出盘面后逐渐提亮
-    const out = smoothstep(18.6, 20.6, Math.max(f.logD, Math.log10(Math.abs(f.cam[1]) + 1) + 0.6)); const gcr = Math.hypot(f.cam[0] - GC[0], f.cam[1], f.cam[2]) / KPC;
-    const eye = 0.13 / (1 + 5 * Math.exp(-gcr / 0.7)); g.gain = eye * (1 - out) + out;
-    g.update(f, cam, this.v.set(MW.R0 + o.x, o.y, o.z), F);
+    const out = smoothstep(18.6, 20.6, Math.max(f.logD, Math.log10(Math.abs(f.cam[1]) + 1) - 0.35)); const gcr = Math.hypot(f.cam[0] - GC[0], f.cam[1], f.cam[2]) / KPC;
+    const eye = 0.19 / (1 + 5 * Math.exp(-gcr / 0.7)); g.gain = eye * (1 - out) + out;
+    // 与 localgroup 的银河系精灵交接：屏幕半径（CSS 像素，R=17.5 kpc）22→45 之间互补淡化；对方读取的是 layer.fade，所以这里不改 this.fade
+    const FV = F * smoothstep(22, 45, (17.5 / Math.max(Math.hypot(MW.R0 + o.x, o.y, o.z), 1e-9)) * (f.focal / f.pr));
+    g.viewDist = d; g.update(f, cam, this.v.set(MW.R0 + o.x, o.y, o.z), FV);
     // 点云光斑
-    const ou = this.ou; ou.focal.value = f.focal; ou.pr.value = pr; const near = smoothstep(18.2, 19.2, f.logD), far = 1 - smoothstep(20.9, 21.6, f.logD) * 0.75; ou.fade.value = F * 0.9; ou.on.value.set(near * far, near * (1 - smoothstep(21.6, 22.3, f.logD) * 0.7), near * far); this.objs.visible = this.on.clusters && near > 0.01;
+    const ou = this.ou; ou.focal.value = f.focal; ou.pr.value = pr; const near = smoothstep(18.2, 19.2, f.logD), far = 1 - smoothstep(20.2, 20.9, f.logD) * 0.92; ou.fade.value = FV * 0.9; ou.on.value.set(near * far, near * (1 - smoothstep(21.6, 22.3, f.logD) * 0.7), near * far); this.objs.visible = this.on.clusters && near > 0.01;
     // 场星
-    const lv = Math.log2(clamp(d * 9, 0.06, 7)), k0 = Math.floor(lv), t = lv - k0, fa = F * (1 - smoothstep(20.3, 21.0, f.logD)) * smoothstep(18.4, 19.4, Math.max(f.logD, f.logR - 0.6));
+    const lv = Math.log2(clamp(d * 9, 0.06, 7)), k0 = Math.floor(lv), t = lv - k0, fa = F * 0.7 * (1 - smoothstep(20.3, 21.0, f.logD)) * smoothstep(18.4, 19.4, Math.max(f.logD, f.logR - 0.6));
     this.fields.forEach((m, i) => { const L = 2 ** (k0 + i + 1), u = m.material.uniforms, w = i ? t : 1 - t; m.visible = fa * w > 0.01 && g.ready; u.fade.value = fa * w; u.L.value = L; u.refD.value = Math.max(d, L * 0.10) * 0.55; u.pr.value = pr; const c = u.cam.value; c.set((f.cam[0] / KPC / L) % 1, (f.cam[1] / KPC / L) % 1, (f.cam[2] / KPC / L) % 1); u.camGal.value.set(-(MW.R0 + o.x), -o.y, -o.z); m.geometry.setDrawRange(0, 26000 * f.quality.points); });
     // 近处的星团
     this.#clouds(f, d, pr);
@@ -155,7 +157,7 @@ export default class MilkyWay {
   #clouds(f, d, pr) {
     const cx = f.cam[0] / KPC, cy = f.cam[1] / KPC, cz = f.cam[2] / KPC, foc = f.focal, near = (list, k) => { const s = []; for (const q of list) { const x = Math.hypot(q.p[0] - cx, q.p[1] - cy, q.p[2] - cz), px = (q.r / Math.max(x, 1e-12)) * foc; if (px > 5 * pr) s.push([px, q, x]); } return s.sort((a, b) => b[0] - a[0]).slice(0, k); };
     const set = (m, s, n) => { m.visible = !!s && this.on.clusters; if (!m.visible) return; const [px, q, x] = s, u = m.material.uniforms; m.position.set(...q.p); u.scale.value = q.r; u.refD.value = Math.max(x, q.r * 0.6) * 0.8; u.pr.value = pr; u.fade.value = this.fade * smoothstep(5 * pr, 22 * pr, px); u.gain.value = clamp(px / (60 * pr), 0.25, 1) * n; };
-    set(this.gcCloud, near(this.gcp, 1)[0], 0.8); const oc = near(this.ocs, 2); this.ocClouds.forEach((m, i) => set(m, oc[i], 1.1));
+    set(this.gcCloud, near(this.gcp, 1)[0], 1.25); const oc = near(this.ocs, 2); this.ocClouds.forEach((m, i) => set(m, oc[i], 1.8));
   }
   /** 相机坐标系下的包围球 → NDC 矩形；不可见返回 null */
   #rect(x, y, z, R, cam, tx, ty) {
@@ -182,7 +184,7 @@ export default class MilkyWay {
       const ch = this.nscene.children; ch.length = 0; const m = (this._m4 ??= new THREE.Matrix4()).makeRotationFromQuaternion(q);
       act.forEach((n, i) => {
         if (!n.mat) { n.mat = nebulaMaterial(n.type, n.seed); n.mesh = new THREE.Mesh(this.nq, n.mat); n.mesh.frustumCulled = false; }
-        const u = n.mat.uniforms; u.rect.value.set(...n.rc); u.tanF.value.set(...this.nt); u.rot.value.setFromMatrix4(m); u.ro.value.set(...n.rel); u.pix.value = (2 * this.nt[1]) / h; u.steps.value = Math.round((n.px > 80 * f.pr ? 44 : 22) * clamp(f.quality.scale, 0.5, 1)); u.fade.value = this.fade * smoothstep(4 * f.pr, 14 * f.pr, n.px); n.mesh.renderOrder = i; ch.push(n.mesh);
+        const u = n.mat.uniforms; u.rect.value.set(...n.rc); u.tanF.value.set(...this.nt); u.rot.value.setFromMatrix4(m); u.ro.value.set(...n.rel); u.pix.value = (2 * this.nt[1]) / h; u.steps.value = Math.round((n.px > 80 * f.pr ? 44 : 22) * clamp(f.quality.scale, 0.5, 1)); u.fade.value = this.fade * smoothstep(4 * f.pr, 14 * f.pr, n.px) * (0.35 + 0.65 * smoothstep(30, 200, n.px / f.pr)); n.mesh.renderOrder = i; ch.push(n.mesh);
       });
       if (bh) { const u = this.bhMat.uniforms, c = this.bhC; u.rect.value.set(...this.bhR); u.tanF.value.set(...this.nt); u.rot.value.setFromMatrix4(m.premultiply(this.tilt)); u.ro.value.set(-c[0], -c[1], -c[2]).multiplyScalar(KPC / RG).applyMatrix4(this.tilt); u.t.value = f.t; u.fade.value = this.bhA; u.steps.value = Math.round(130 * clamp(f.quality.scale, 0.55, 1)); ch.push(this.bhMesh); }
       r.setRenderTarget(this.nrt); r.setClearColor(0, 1); r.clear(true, false, false); r.render(this.nscene, this.ncam);

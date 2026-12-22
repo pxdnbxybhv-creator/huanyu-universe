@@ -38,8 +38,8 @@ const visit = async ({ logD, id, steps }) => {
   const e = window.engine, c = e.cam, gl = e.renderer.getContext(); e.running = false; if (e.quality.mode !== 'high') e.setQuality('high');
   c.cancel(); c.stopInertia(); c.pan = [0, 0, 0]; c.target = e.targets.get(id) ?? c.target ?? null; c.logD = logD; c.yaw = 0.6; c.pitch = 0.45; c.roll = 0;
   let now = window.__now ?? performance.now(); const t0 = performance.now();
-  for (let i = 0; i <= steps; i++) { now += 40; e.last = now - (i < 2 ? 100 : 40); e.step(now); await new Promise((r) => setTimeout(r, i < 2 ? 60 : 0)); }
-  now += 40; e.last = now - 40; e.step(now); window.__now = now;
+  for (let i = 0; i < steps; i++) { now += 100; e.last = now - 100; e.step(now); await new Promise((r) => setTimeout(r, i < 2 ? 60 : 0)); }   // 每步 0.1 秒：淡入与分帧生成都来得及
+  now += 100; e.last = now - 100; e.step(now); window.__now = now;
   const cv = document.createElement('canvas'); cv.width = 320; cv.height = 220; const x = cv.getContext('2d', { willReadFrequently: true }); x.drawImage(e.canvas, 0, 0, 320, 220);
   const px = x.getImageData(0, 0, 320, 220).data; let sum = 0, blown = 0, lit = 0; const n = px.length / 4;
   for (let i = 0; i < px.length; i += 4) { const l = (0.2126 * px[i] + 0.7152 * px[i + 1] + 0.0722 * px[i + 2]) / 255; sum += l; if (l > 0.94) blown++; if (l > 0.03) lit++; }
@@ -59,25 +59,25 @@ const memory = () => {
   const bpt = (t) => (t.type === 1016 ? 2 : t.type === 1015 ? 4 : 1) * ({ 1028: 1, 1030: 2 }[t.format] ?? 4), tex = (t) => { const i = t.image ?? {}, n = (i.width ?? 1) * (i.height ?? 1) * (i.depth ?? 1) * bpt(t); return t.generateMipmaps ? (i.depth > 1 ? n * 8 / 7 : n * 4 / 3) : n; };
   for (const l of window.engine.layers) {
     const o = out[l.id] = { 顶点: 0, 贴图: 0, 离屏: 0, JS数组: 0 };
-    const walk = (v, d, k) => {
-      if (!v || typeof v !== 'object' || d > 9 || seen.has(v) || v === window.engine || v instanceof Node || (v.id && window.engine.layers.includes(v) && v !== l)) return; seen.add(v);
-      if (ArrayBuffer.isView(v)) { const b = v.buffer; if (!seen.has(b)) { seen.add(b); o.JS数组 += b.byteLength; } return; }
-      if (v.isRenderTarget) { o.离屏 += tex(v.texture); seen.add(v.texture); return; }
-      if (v.isTexture) { const n = tex(v); o.贴图 += n; if (n > 15e6) big.push(`${l.id} 贴图 ${v.image?.width}×${v.image?.height}${v.image?.depth > 1 ? '×' + v.image.depth : ''} ${(n / 1048576).toFixed(0)}MB`); walk(v.image?.data, d + 1); return; }
-      if (v.isBufferAttribute || v.isInterleavedBuffer) { o.顶点 += v.array.byteLength; walk(v.array, d + 1); return; }
-      if (v instanceof Map || v instanceof Set) { for (const x of v.values()) walk(x, d + 1); return; }
-      if (Array.isArray(v)) { if (v.length < 5000) for (const x of v) walk(x, d + 1); return; }
-      for (const x of Object.values(v)) walk(x, d + 1);
-    };
-    walk(l, 0);
+    const queue = [l], next = (v) => { if (v && typeof v === 'object' && !seen.has(v)) { seen.add(v); queue.push(v); } };
+    while (queue.length) {
+      const v = queue.shift(); if (v === window.engine || v === window.engine.loader || v === window.engine.renderer || v instanceof Node || (v !== l && window.engine.layers.includes(v))) continue;
+      if (ArrayBuffer.isView(v)) { const b = v.buffer; if (!seen.has(b)) { seen.add(b); o.JS数组 += b.byteLength; } }
+      else if (v.isRenderTarget) { o.离屏 += tex(v.texture); seen.add(v.texture); }
+      else if (v.isTexture) { const n = tex(v); o.贴图 += n; if (n > 15e6) big.push(`${l.id} 贴图 ${v.image?.width}×${v.image?.height}${v.image?.depth > 1 ? '×' + v.image.depth : ''} ${(n / 1048576).toFixed(0)}MB`); next(v.image?.data); }
+      else if (v.isBufferAttribute || v.isInterleavedBuffer) { if (v.array) { o.顶点 += v.array.byteLength; next(v.array); } }
+      else if (v instanceof Map || v instanceof Set) v.forEach(next);
+      else if (Array.isArray(v)) { if (v.length < 5000) v.forEach(next); }
+      else Object.values(v).forEach(next);
+    }
   }
-  const e = window.engine, W = e.post.w, H = e.post.h; return { out, big, post: { W, H, samples: e.post.samples } };
+  return { out, big };
 };
 
 const srv = await serve(), br = await launch(), rows = [], fail = [];
 try {
   const pg = await br.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: DPR }), log = new Set();
-  pg.on('console', (m) => { if (['error', 'warning'].includes(m.type()) && !/GPU stall|swiftshader|willReadFrequently/i.test(m.text())) log.add(`[${m.type()}] ${m.text().slice(0, 700)}`); });
+  pg.on('console', (m) => { if (['error', 'warning'].includes(m.type()) && !/GPU stall|swiftshader|willReadFrequently|KHR_parallel_shader_compile/i.test(m.text())) log.add(`[${m.type()}] ${m.text().slice(0, 700)}`); });
   pg.on('pageerror', (e) => log.add(`[pageerror] ${e.stack?.slice(0, 700)}`)); pg.on('requestfailed', (r) => log.add(`[failed] ${r.url()}`));
   pg.on('response', (r) => { if (r.status() >= 400 && !/favicon/.test(r.url())) log.add(`[${r.status()}] ${r.url()}`); });
   await pg.addInitScript(hook, LAX);
@@ -87,7 +87,7 @@ try {
   console.log(`载入 ${Date.now() - t0}ms  图层 ${boot.layers.join(' ')}  目标 ${boot.targets}  >200ms 长任务 ${boot.long.length} 个，最长 ${Math.max(0, ...boot.long.map((x) => x[1]))}ms（软件渲染，仅供参考）`);
   boot.err.forEach((e) => fail.push(`图层错误 ${e.slice(0, 400)}`));
   for (const [logD, id] of stops) {
-    const r = await pg.evaluate(visit, { logD, id: id ?? 'sun', steps: 4 }); rows.push(r);
+    const r = await pg.evaluate(visit, { logD, id: id ?? 'sun', steps: 3 }); rows.push(r);
     if (SHOTS) { fs.mkdirSync(SHOTS, { recursive: true }); await pg.screenshot({ path: path.join(SHOTS, `d${logD}.png`) }); }
     const f = (ok, m) => { if (!ok) fail.push(`logD ${logD}: ${m}`); };
     f(!r.errs.length, `GL 错误 ${r.errs}`); f(!r.badPrograms, `${r.badPrograms} 个着色器程序链接失败`);

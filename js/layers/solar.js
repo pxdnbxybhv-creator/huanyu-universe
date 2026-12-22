@@ -192,7 +192,7 @@ export default class Solar {
   // ———————————————————————————— 日球层与奥尔特云 ————————————————————————————
   #shells() {
     const mk = (g, c, s) => { const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ vertexShader: S.HELIO_VS, fragmentShader: S.HELIO_FS, side: THREE.DoubleSide, ...ADD, uniforms: U({ color: V(c), amp: 0, time: 0, scale: s }) })); m.frustumCulled = false; m.renderOrder = -6; this.root.add(m); return m; };
-    this.hp = mk(G.helioGeometry(G.HELIO_R0, .62, 430), [.34, .52, .92], 1 / 120); this.ts = mk(G.helioGeometry(87, .12, 200), [.62, .50, .72], 1 / 120);
+    this.hp = mk(G.helioGeometry(G.HELIO_R0, .62, 430), [.34, .52, .92], 1 / 120); this.ts = mk(G.helioGeometry(87, -.42, 0), [.62, .50, .72], 1 / 120);
     this.oortMat = new THREE.ShaderMaterial({ vertexShader: S.OORT_VS, fragmentShader: S.DOT_FS, ...ADD, uniforms: U({ focal: 1, pr: 1, fade: 0 }) });
     this.oort = new THREE.Points(G.oortGeometry(), this.oortMat); this.oort.frustumCulled = false; this.root.add(this.oort);
   }
@@ -228,8 +228,8 @@ export default class Solar {
     this.res.set(f.w * pr, f.h * pr);
     // —— 太阳 ——
     const s = this.by.sun, R = s.rpx, su = this.sunMat.uniforms, gu = this.glowMat.uniforms, lr = f.logR;
-    this.sun.visible = R > .6 * pr; su.time.value = t; su.fade.value = fade; su.lod.value = smoothstep(14 * pr, 70 * pr, R); su.gain.value = 5.2 + (1.55 - 5.2) * smoothstep(4 * pr, 60 * pr, R);
-    gu.res.value.copy(this.res); gu.Rpx.value = Math.max(R, .5); gu.corona.value = smoothstep(3 * pr, 16 * pr, R) * 1.35; gu.time.value = t;
+    this.sun.visible = R > .6 * pr; su.time.value = t; su.fade.value = fade; su.lod.value = smoothstep(14 * pr, 70 * pr, R); su.gain.value = 5.2 + (.92 - 5.2) * smoothstep(4 * pr, 46 * pr, R);
+    gu.res.value.copy(this.res); gu.Rpx.value = Math.max(R, .5); gu.corona.value = smoothstep(3 * pr, 16 * pr, R) * (1.2 - .72 * smoothstep(20 * pr, 90 * pr, R)); gu.time.value = t;
     const far = smoothstep(12.4, 16, lr); gu.star.value = (2.1 - 1.0 * far) * (1 - smoothstep(12 * pr, 60 * pr, R)); gu.starR.value = Math.max(R * 1.25, (5.2 - 3.6 * far) * pr); gu.half_.value = Math.max(R * 6.5, (86 - 58 * far) * pr); gu.fade.value = fade;
     const px = this.sunPole ??= V(iauFrame('sun', jd)[1]), ri = this.v1 ??= new THREE.Vector3(), up = this.v2 ??= new THREE.Vector3(); ri.set(1, 0, 0).applyQuaternion(cam3.quaternion); up.set(0, 1, 0).applyQuaternion(cam3.quaternion); gu.axis.value.set(px.dot(ri), px.dot(up));
     if (this.sun.visible) this.#orient(this.sun, iauFrame('sun', jd + this.spin));
@@ -250,13 +250,13 @@ export default class Solar {
       // 轨道线
       if (b.orbit.a < 1e5) this.#orbitLine(b, f, fade, sel === b.id || foc === b.id);
       if (d.kind === 'comet' || b.id === 'atlas3i' || b.id === 'borisov') this.#comet(b, f, fade);
-      if (b.trail) { const hot = sel === b.id || foc === b.id, A = (hot ? .8 : .30) * smoothstep(11, 11.7, ld) * (1 - smoothstep(13.3, 14, ld)) * fade * (this.on.orbits || hot ? 1 : 0); b.trail.visible = A > .004; if (b.trail.visible) this.#trailU(b.trail, A, jd, pr); }
+      if (b.trail) { const hot = sel === b.id || foc === b.id, A = (hot ? .8 : .17) * smoothstep(11, 11.7, ld) * (1 - smoothstep(13.3, 14, ld)) * fade * (this.on.orbits || hot ? 1 : 0); b.trail.visible = A > .004; if (b.trail.visible) this.#trailU(b.trail, A, jd, pr); }
     }
     for (let i = 0; i < this.probes.length; i++) {
       const p = this.probes[i], hot = sel === p.d.id || foc === p.d.id, ok = p.alive && (this.on.probes || hot), inner = !!p.d.end;
       const A = ok ? fade * (hot ? 1 : inner ? smoothstep(10.6, 11.2, ld) * (1 - smoothstep(12.2, 12.9, ld)) * .8 : smoothstep(11.8, 12.5, ld) * (1 - smoothstep(14.2, 14.9, ld))) : 0;
       this.#dot(N + i, p.p, [.62, .95, 1], A * .85, 5.6 * pr);
-      const la = A * (hot ? .75 : inner ? 0 : .34 * smoothstep(12.0, 12.6, ld)) * (hot ? smoothstep(9.8, 10.8, ld) : 1); p.line.visible = la > .004; if (p.line.visible) this.#trailU(p.line, la, jd, pr);
+      const la = A * (hot ? .75 : inner ? 0 : .22 * smoothstep(12.0, 12.6, ld)) * (hot ? smoothstep(9.8, 10.8, ld) : 1); p.line.visible = la > .004; if (p.line.visible) this.#trailU(p.line, la, jd, pr);
     }
     for (const k of ['position', 'col', 'size']) this.glint.geometry.attributes[k].needsUpdate = true;
 
@@ -265,9 +265,9 @@ export default class Solar {
     if (this.smallPts) this.smallPts.visible = this.on.small && Math.max(ai, ao) * fade > .004;
     if (this.smallPts?.visible) { m.t.value = jd - 2461200.5; m.focal.value = focal; m.pr.value = pr; m.fade.value = fade; m.ampIn.value = ai; m.ampOut.value = ao; this.smallPts.geometry.setDrawRange(0, Math.floor(this.nSmall * f.quality.points)); }
     // —— 日球层 / 奥尔特云 ——
-    const ah = this.on.helio ? smoothstep(12.75, 13.35, ld) * (1 - smoothstep(14.35, 15.0, ld)) * fade : 0;
-    this.hp.visible = this.ts.visible = ah > .004; this.hp.material.uniforms.amp.value = ah * .40; this.ts.material.uniforms.amp.value = ah * .14; this.hp.material.uniforms.time.value = this.ts.material.uniforms.time.value = t;
-    const ot = this.on.oort ? smoothstep(14.2, 15.1, ld) * fade : 0; this.oort.visible = ot > .004; const o = this.oortMat.uniforms; o.fade.value = ot; o.focal.value = focal; o.pr.value = pr; if (this.oort.visible) this.oort.geometry.setDrawRange(0, Math.floor(14000 * f.quality.points));
+    const ah = this.on.helio ? smoothstep(13.1, 13.75, ld) * (1 - smoothstep(14.3, 14.95, ld)) * fade : 0;
+    this.hp.visible = this.ts.visible = ah > .004; this.hp.material.uniforms.amp.value = ah * .25; this.ts.material.uniforms.amp.value = ah * .075; this.hp.material.uniforms.time.value = this.ts.material.uniforms.time.value = t;
+    const ot = this.on.oort ? smoothstep(14.2, 15.1, ld) * fade : 0; this.oort.visible = ot > .004; const o = this.oortMat.uniforms; o.fade.value = ot; o.focal.value = focal; o.pr.value = pr; if (this.oort.visible) this.oort.geometry.setDrawRange(0, Math.floor(40000 * f.quality.points));
   }
   #dot(i, p, col, a, size) {
     const C = this.c, P = this.gPos, K = this.gCol; P[i * 3] = p[0] - C[0]; P[i * 3 + 1] = p[1] - C[1]; P[i * 3 + 2] = p[2] - C[2];
@@ -289,9 +289,9 @@ export default class Solar {
   }
   #orbitLine(b, f, fade, hot) {
     const ld = f.logD, la = Math.log10(b.orbit.a * AU); let A;
-    if (b.type === 'planet') A = .62 * smoothstep(la - 2.3, la - 1.1, ld) * (1 - smoothstep(la + 1.25, la + 2.1, ld));
+    if (b.type === 'planet') A = .62 * smoothstep(la - 1.8, la - .9, ld) * (1 - smoothstep(la + 1.25, la + 2.1, ld));
     else if (b.type === 'moon') A = b.parent.dist > b.orbit.a * 40 ? 0 : (b.d.pr >= 50 ? .38 : .22) * smoothstep(la - 1.5, la - .5, ld) * (1 - smoothstep(la + .75, la + 1.4, ld));
-    else A = b.d.orbit || hot ? .34 * smoothstep(Math.min(la, 13.2) - 1.7, Math.min(la, 13.2) - .8, ld) * (1 - smoothstep(la + .9, la + 1.7, ld)) : 0;
+    else A = b.d.orbit || hot ? .27 * smoothstep(Math.min(la, 13.2) - 1.7, Math.min(la, 13.2) - .8, ld) * (1 - smoothstep(la + .9, la + 1.7, ld)) : 0;
     if (hot && b.type !== 'planet') A = Math.max(A, .8 * smoothstep(la - 1.7, la - .8, ld) * (1 - smoothstep(la + 1.2, la + 2, ld)));
     A *= fade * (this.on.orbits || hot ? 1 : 0) * (hot ? 1.5 : 1);
     if (A < .005) { if (b.line) b.line.visible = false; return; }
@@ -361,7 +361,7 @@ export default class Solar {
       desc: '与木星共用轨道、分别领先和落后约 60° 的两大群小行星，被太阳与木星的引力共同困在拉格朗日点附近，已有 45 亿年历史。', facts: [['领先群（希腊）', 'L4'], ['落后群（特洛伊）', 'L5'], ['已知数量', '超过 1.5 万颗']] });
     out.push({ id: 'kuiper', name: '柯伊伯带', en: 'Kuiper Belt', sub: '30–50 AU', alias: ['柯伊柏带'], kind: 'region', pos: E(125, 0, 43), radius: 8 * AU, minD: 1e11, viewLogD: 13.2, show: [12.8, 13.75], priority: 58, origin: 'observed', visible: () => this.on.small,
       desc: '海王星轨道外由冰质小天体组成的宽阔圆盘，是短周期彗星的主要来源，冥王星是其中最著名的成员。图中为已发现天体的真实轨道；某些方向更稠密，是因为望远镜巡天覆盖不均匀，而非真实分布。', facts: [['范围', '约 30–50 AU'], ['已发现', '约 1 万颗（含鲁宾天文台近期成果）'], ['估计总数', '直径超过 100 公里的约 10 万颗']] });
-    out.push({ id: 'heliopause', name: '日球层顶', en: 'Heliopause', sub: '约 120 AU', alias: ['日球层', '太阳风层'], kind: 'region', pos: G.HELIO_NOSE.map((v) => v * G.HELIO_R0 * AU), radius: 40 * AU, minD: 1e12, viewLogD: 13.95, show: [13.2, 14.55], priority: 56, origin: 'artistic', visible: () => this.on.helio,
+    out.push({ id: 'heliopause', name: '日球层顶', en: 'Heliopause', sub: '约 120 AU', alias: ['日球层', '太阳风层'], kind: 'region', pos: G.HELIO_NOSE.map((v) => v * G.HELIO_R0 * AU), radius: 40 * AU, minD: 1e12, viewLogD: 13.95, show: [13.45, 14.5], priority: 56, origin: 'artistic', visible: () => this.on.helio,
       desc: '太阳风与星际介质压力平衡的边界，越过它就进入星际空间。两艘旅行者号分别在 121.6 和 119 AU 处穿越；内层是太阳风骤减为亚声速的终端激波。距离来自实测，整体形状（钝头加长尾）仍有争议，这里为示意。', facts: [['旅行者 1 号穿越', '2012 年，121.6 AU'], ['旅行者 2 号穿越', '2018 年，119 AU'], ['终端激波', '约 84–94 AU'], ['数据性质', '距离实测，形状示意']] });
     out.push({ id: 'oort', name: '奥尔特云', en: 'Oort Cloud', sub: '理论推测', kind: 'region', pos: E(60, 35, 42000), radius: 2e4 * AU, minD: 1e14, viewLogD: 16.15, show: [15.3, 16.6], priority: 60, origin: 'artistic', visible: () => this.on.oort,
       desc: '理论推测包裹整个太阳系的巨大冰质天体球壳，长周期彗星的故乡，外缘延伸到约 1.5 光年处，那里太阳的引力已勉强敌过银河系潮汐力。由于太遥远，至今没有任何一颗成员被直接看到，图中分布按理论模型随机生成。', facts: [['内侧（希尔斯云）', '约 2000–20000 AU'], ['外侧球壳', '约 2 万–10 万 AU'], ['估计天体数', '数千亿到上万亿颗'], ['数据性质', '理论示意，非观测']] });

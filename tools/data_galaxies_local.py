@@ -1,7 +1,7 @@
 """本星系群矮星系（LVDB）、著名星系（OpenNGC + 文献距离）、星系团/超团/空洞/高红移天体的目标表 → JSON。"""
 import csv, json
 import numpy as np
-from data_galaxies import RAW, DATA, C, openngc, unit, lb_unit, comoving, cosmological_z
+from data_galaxies import RAW, DATA, C, openngc, quant, write_bin, unit, lb_unit, comoving, cosmological_z
 
 r3 = lambda v, k=5: [float(f'{x:.{k}g}') for x in v]
 CONS = dict(andromeda='仙女座', cassiopeia='仙后座', perseus='英仙座', pegasus='飞马座', lacerta='蝎虎座', cetus='鲸鱼座', sculptor='玉夫座', aquarius='宝瓶座', antlia='唧筒座', phoenix='凤凰座', tucana='杜鹃座', leo='狮子座', leo_minor='小狮座',
@@ -92,7 +92,7 @@ H = [
  ('m81', '波德星系', 'M81', 'NGC3031', 3.61, 'Sab', 59, 157, dict(seed=27, arms=dict(n=2, pitch=12, irr=.25, minor=.2, width=.05), young=dict(L=.75, floc=.15, hole=.28)), 64, '教科书般的双臂旋涡星系，中心黑洞约 7000 万倍太阳质量。它与 M82、NGC 3077 之间由中性氢气桥相连，几亿年前曾近距离相遇。'),
  ('m82', '雪茄星系', 'M82', 'NGC3034', 3.53, 'Irr', 80, 66, dict(seed=28, dust=dict(tau=2.2, fil=1), bulge=dict(L=1.6, a=.12, flat=[1, .35, .8]), hii=dict(L=3), young=dict(L=.9, hz=.03), tint=[1.06, .97, .9]), 58, '受 M81 引力扰动而爆发的星暴星系，超级风把红色的氢气流从盘面两侧吹出上万光年。2014 年的 SN 2014J 是几十年来最近的 Ia 型超新星。'),
  ('ngc2403', 'NGC 2403', 'M81 星系群', 'NGC2403', 3.19, 'Scd', 63, 124, dict(seed=29), 34, 'M81 星系群的外围成员，布满巨大的电离氢区，是本星系群之外第一个找到造父变星的星系，1968 年塔曼与桑德奇据此测出了它的距离。'),
- ('cena', '半人马座 A', 'NGC 5128', 'NGC5128', 3.68, 'S0', 82, 122, dict(seed=30, bulge=dict(L=3.4, a=.26, flat=[1, .88, 1]), disc=dict(L=.10, h=.25), young=dict(L=.35, h=.2, hole=0, hz=.02), hii=dict(L=.7), dust=dict(tau=6, h=.20, hz=.025, lanes=0, fil=1.1, hole=0), arms=dict(n=0), halo=dict(L=.12, a=.4), R=1.1), 66, '最近的巨型射电星系：一个椭圆星系吞并了富含气体的旋涡星系，留下横贯中央的尘埃带。约 5500 万倍太阳质量的黑洞向两侧射出巨大喷流。'),
+ ('cena', '半人马座 A', 'NGC 5128', 'NGC5128', 3.68, 'S0', 82, 122, dict(seed=30, bulge=dict(L=1.0, a=.24, flat=[1, .88, 1]), core=dict(L=1.5), disc=dict(L=.08, h=.25), young=dict(L=.55, h=.24, hole=0, hz=.016), hii=dict(L=1.4), dust=dict(tau=22, h=.30, hz=.020, lanes=0, fil=1.1, hole=0), arms=dict(n=0), halo=dict(L=.05, a=.4), R=1.1), 66, '最近的巨型射电星系：一个椭圆星系吞并了富含气体的旋涡星系，留下横贯中央的尘埃带。约 5500 万倍太阳质量的黑洞向两侧射出巨大喷流。'),
  ('ngc4945', 'NGC 4945', '半人马 A 星系群', 'NGC4945', 3.72, 'Sc', 80, 43, dict(seed=31, dust=dict(tau=2.6)), 30, '侧向棒旋星系，尘埃后面藏着硬 X 射线天空中最亮的赛弗特核之一。'),
  ('m83', '南风车星系', 'M83', 'NGC5236', 4.66, 'SBc', 24, 45, dict(seed=32, arms=dict(n=2, pitch=16, minor=.6)), 58, '近邻宇宙中最漂亮的棒旋星系之一，一百年间已观测到 6 颗超新星，核心可能有两个。'),
  ('m94', '猫眼星系', 'M94', 'NGC4736', 4.34, 'Sab', 41, 105, dict(seed=33, arms=dict(n=2, pitch=6, r1=.7), young=dict(hole=.15, L=.9)), 38, '中央有一圈剧烈形成恒星的亮环，外面还有第二个更暗的大环。'),
@@ -106,7 +106,7 @@ H = [
  ('m51b', 'NGC 5195', 'M51 的伴星系', 'NGC5195', 8.62, 'S0', 45, 79, dict(seed=41, dust=dict(tau=1.5, fil=1)), 28, '正从涡状星系身后掠过的矮透镜星系，几亿年前的近距离穿越塑造了 M51 的旋臂。'),
  ('m63', '向日葵星系', 'M63', 'NGC5055', 9.04, 'Sbc', 56, 103, dict(seed=42, young=dict(floc=1.0), arms=dict(n=5, pitch=14, irr=.9)), 40, '絮状旋涡星系，大量短小破碎的旋臂像向日葵的花瓣；外围有吞并矮星系留下的暗弱星流。'),
  ('ngc6744', 'NGC 6744', '孔雀座', 'NGC6744', 9.39, 'SBc', 52, 15, dict(seed=43, arms=dict(n=4, pitch=15), bar=dict(len=.16, width=.05, angle=.3, L=.7)), 42, '被认为是银河系的“双胞胎”之一：有棒状核球、絮状旋臂，旁边还伴着一个类似大麦哲伦云的小星系。'),
- ('m104', '草帽星系', 'M104', 'NGC4594', 9.55, 'Sa', 84, 90, dict(seed=44, bulge=dict(L=3.0, a=.20, flat=[1, .72, 1]), young=dict(L=.3, hole=.6), dust=dict(tau=5, h=1.0, hole=.55, lanes=.15, hz=.010), disc=dict(L=.6, h=.4), arms=dict(n=2, pitch=4), halo=dict(L=.12, a=.45)), 66, '巨大的核球与一圈浓黑尘埃环构成“草帽”轮廓。中心黑洞约 10 亿倍太阳质量，周围聚集着近 2000 个球状星团。'),
+ ('m104', '草帽星系', 'M104', 'NGC4594', 9.55, 'Sa', 84, 90, dict(seed=44, bulge=dict(L=1.25, a=.19, flat=[1, .72, 1]), young=dict(L=.22, hole=.6), dust=dict(tau=7, h=1.0, hole=.55, lanes=.15, hz=.010), disc=dict(L=.30, h=.4), arms=dict(n=2, pitch=4), halo=dict(L=.05, a=.45), pointGain=1.5), 66, '巨大的核球与一圈浓黑尘埃环构成“草帽”轮廓。中心黑洞约 10 亿倍太阳质量，周围聚集着近 2000 个球状星团。'),
  ('m74', '幻影星系', 'M74', 'NGC0628', 9.77, 'Sc', 9, 20, dict(seed=45, arms=dict(n=2, pitch=17, irr=.35, minor=.4)), 50, '几乎完全正对我们的宏象旋涡星系；韦布望远镜在红外波段拍到了它布满气泡的尘埃骨架。'),
  ('ngc891', 'NGC 891', '仙女座', 'NGC0891', 9.97, 'Sb', 89, 22, dict(seed=46, dust=dict(tau=2.4)), 44, '完全侧向的旋涡星系，从侧面看银河系大概就是这副模样，尘埃丝从盘面向上伸出数千光年。'),
  ('ngc2903', 'NGC 2903', '狮子座', 'NGC2903', 9.0, 'SBc', 65, 17, dict(seed=47), 30, '梅西耶漏掉的明亮棒旋星系，核心环绕着一圈年轻的超级星团。'),
@@ -124,14 +124,14 @@ H = [
  ('m100', 'M100', '室女座星系团', 'NGC4321', 15.2, 'Sbc', 38, 158, dict(seed=59, arms=dict(n=2, pitch=17, irr=.3)), 42, '室女座星系团中最明亮的旋涡星系之一。哈勃望远镜 1994 年用其中的造父变星改写了哈勃常数的测量。'),
  ('m99', 'M99', '室女座星系团', 'NGC4254', 14.4, 'Sc', 32, 68, dict(seed=60, lop=.5), 28, '落入室女座星系团时与其他星系擦肩而过，一条旋臂被明显拉直。'),
  ('m61', 'M61', '室女座星系团', 'NGC4303', 17.0, 'SBc', 25, 138, dict(seed=61), 26, '恒星形成活跃的棒旋星系，近百年内已出现 8 颗超新星。'),
- ('m87', 'M87', '室女座 A', 'NGC4486', 16.4, 'E', 20, 153, dict(seed=62, bulge=dict(L=.85, a=.17, flat=[1, .92, .96]), core=dict(L=5, a=.022), R=1.5), 74, '室女座星系团中央的巨椭圆星系。65 亿倍太阳质量的黑洞是人类拍下的第一张黑洞照片的主角，喷流以接近光速射出约 5000 光年。'),
+ ('m87', 'M87', '室女座 A', 'NGC4486', 16.4, 'E', 20, 153, dict(seed=62, bulge=dict(L=.42, a=.17, flat=[1, .92, .96]), core=dict(L=3, a=.02), halo=dict(L=.05), pointGain=1.8, points=30000, R=1.5), 74, '室女座星系团中央的巨椭圆星系。65 亿倍太阳质量的黑洞是人类拍下的第一张黑洞照片的主角，喷流以接近光速射出约 5000 光年。'),
  ('m49', 'M49', '室女座星系团', 'NGC4472', 16.8, 'E', 30, 156, dict(seed=63, R=1.25), 36, '室女座星系团最亮的成员，正吞没周围的矮星系，拥有约 6000 个球状星团。'),
  ('m86', 'M86', '室女座星系团', 'NGC4406', 17.5, 'E', 35, 128, dict(seed=64), 32, '正以每秒一千多公里的速度冲进室女座星系团中心，热气体被剥成长长的尾巴；也是少数光谱蓝移的大星系。'),
  ('m84', 'M84', '室女座星系团', 'NGC4374', 18.0, 'E', 25, 133, dict(seed=65), 28, '马卡良链中的椭圆星系，哈勃望远镜在这里直接测到了气体绕黑洞的高速旋转。'),
  ('m60', 'M60', '室女座星系团', 'NGC4649', 16.5, 'E', 30, 105, dict(seed=66), 28, '巨椭圆星系，中央黑洞约 45 亿倍太阳质量，与旋涡星系 NGC 4647 在天空中几乎重叠。'),
  ('ngc1300', 'NGC 1300', '波江座', 'NGC1300', 19.0, 'SBb', 42, 101, dict(seed=67, bar=dict(len=.42, width=.07, angle=0, L=.9), arms=dict(n=2, pitch=9, irr=.15, minor=0, r0=.40), young=dict(floc=.15)), 48, '棒旋星系的典范：笔直的长棒两端各伸出一条旋臂，棒把气体送入核心，形成直径三千光年的“盘中盘”。'),
  ('ngc1365', '大棒旋星系', 'NGC 1365', 'NGC1365', 19.6, 'SBb', 50, 30, dict(seed=68, bar=dict(len=.40, width=.08, angle=.5, L=.9), arms=dict(n=2, pitch=14, irr=.2, minor=.1, r0=.38), dust=dict(tau=2.4)), 52, '天炉座星系团中直径约 20 万光年的巨型棒旋星系，中央黑洞自转速度接近广义相对论的上限。'),
- ('fornaxa', '天炉座 A', 'NGC 1316', 'NGC1316', 20.0, 'S0', 45, 50, dict(seed=69, bulge=dict(L=3.2, a=.17), dust=dict(tau=1.4, fil=1, lanes=0)), 38, '全天最亮的射电源之一，约 30 亿年前由几个旋涡星系并合而成，外围布满潮汐壳层与尘埃碎片。'),
+ ('fornaxa', '天炉座 A', 'NGC 1316', 'NGC1316', 20.0, 'S0', 45, 50, dict(seed=69, bulge=dict(L=1.4, a=.17), dust=dict(tau=2.4, fil=1, lanes=0), disc=dict(L=.35), halo=dict(L=.05)), 38, '全天最亮的射电源之一，约 30 亿年前由几个旋涡星系并合而成，外围布满潮汐壳层与尘埃碎片。'),
  ('ngc1399', 'NGC 1399', '天炉座星系团', 'NGC1399', 20.0, 'E', 25, 150, dict(seed=70, R=1.4), 32, '天炉座星系团中央的 cD 星系，球状星团约有 6000 个，光晕延伸数十万光年。'),
  ('antennae', '触须星系', 'NGC 4038/4039', 'NGC4038', 22.0, 'Irr', 45, 80, dict(seed=71, lop=1, hii=dict(L=3), dust=dict(tau=1.6, fil=1)), 50, '两个旋涡星系正在并合，被抛出的恒星形成两条长长的“触须”，重叠区诞生了上千个超级星团。未来一百亿年内，银河系与仙女座星系也有约一半的可能经历类似过程。'),
  ('ngc1232', 'NGC 1232', '波江座', 'NGC1232', 21.5, 'Sc', 30, 101, dict(seed=72, arms=dict(n=3, pitch=16, irr=.5)), 24, '多臂旋涡星系，直径接近 15 万光年，甚大望远镜的早期代表作之一。'),
@@ -270,7 +270,17 @@ def targets():
     json.dump(out, open(DATA / 'galaxies_targets.json', 'w'), ensure_ascii=False, separators=(',', ':')); print('\n目标', len(out), (DATA / 'galaxies_targets.json').stat().st_size)
 
 
-def local(): dwarfs(); heroes(); targets()
+def volume():
+    """本地体积（1.7–14 Mpc）中已确认的矮星系：只作点云，不设标签。"""
+    f = lambda x: float(x) if x else np.nan; P, rh, mv, gas = [], [], [], []
+    for r in csv.DictReader(open(RAW / 'lvdb_dwarf_all.csv')):
+        d, m = f(r['distance']), f(r['M_V'])
+        if r['confirmed_real'] == '0' or not 1700 < d < 14000 or not np.isfinite(m): continue
+        P.append(unit(f(r['ra']), f(r['dec'])) * d); q = f(r['rhalf_physical']); rh.append((q if np.isfinite(q) else 300) / 1e3); mv.append(m); gas.append(f(r['mass_HI']) > 4.5)
+    write_bin('localgroup_volume.bin', dict(n=len(P), R=14000), ('pos', quant(np.array(P), 14000).ravel()), ('rh', np.array(rh, '<f4')), ('mv', np.array(mv, '<f4')), ('gas', np.array(gas, 'u1')))
+
+
+def local(): dwarfs(); volume(); heroes(); targets()
 
 
 STEPS = {'local': local}

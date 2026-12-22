@@ -25,7 +25,7 @@ vec3 webColor(float t){ // t：0 空洞 … 0.5 纤维 … 1 星系团；冷 →
 const PT_VERT = /* glsl */`
 ${POINT}${COLOR}
 attribute vec3 aP;attribute float aD;
-uniform mat3 uR;uniform vec3 uC,uF,uCam;uniform float uL,focal,fade,uD,uSize,uFar,uGainN,uSlab;uniform vec3 uMk;
+uniform mat3 uR;uniform vec3 uC,uF,uCam;uniform float uL,focal,fade,uD,uSize,uFar,uGainN,uSlab,uEnd,uTap;uniform vec3 uMk;
 varying vec3 c;
 void main(){
   vec3 w;float k=1.,size=uSize;
@@ -38,6 +38,7 @@ void main(){
   float rs=length(w+uCam);k*=mix(uMk.x,1.,smoothstep(uMk.y,uMk.z,rs));
   vec4 v=viewMatrix*vec4(w,0.);v.w=1.;gl_Position=projectionMatrix*v;
   float z=-v.z;if(z<=0.||k<.003){gl_Position=vec4(2.,2.,2.,1.);gl_PointSize=1.;c=vec3(0.);return;}
+  k*=clamp((uEnd-float(gl_VertexID))/uTap,0.,1.);                       // 交叉淡化时少画点：点逐个淡入淡出，不跳变
   float t=clamp((aD-.27)/.52,0.,1.);
   float g;float px=size*(.8+.5*t)*focal/z;gl_PointSize=min(pointPx(px,1.7,g),14.);
   float q=(z/uD-1.)/uSlab;k*=smoothstep(.06,.4,z/uD)*(.07+.93*exp(-q*q)); // 焦平面附近增亮：抑制前后重叠，让网络清晰
@@ -105,25 +106,28 @@ void main(){
   gl_FragColor.rgb=webColor(clamp(y*1.12,0.,1.))*(y*.14+y*y*.62+y*y*y*y*1.5)*min(L/W*2.2,1.5)*uGain;
 }`;
 
+// 演化：每个粒子按当时的局域密度取自适应核半径（同 SPH），累加成焦平面附近厚片的投影质量密度，再在合成时取对数上色。
 const EVO_VERT = /* glsl */`
-${POINT}${COLOR}
+${POINT}
 attribute vec3 aQ,aB;attribute vec4 aR0,aR1;
-uniform mat3 uR;uniform vec3 uC,uF,uCam;uniform float uL,focal,fade,uD,uSize,uGainN,uS0,uK0,uK1,uD0,uD1,uT,uScale,uGlow,uMin,uJit;
-varying vec3 c;
+uniform mat3 uR;uniform vec3 uC,uF;uniform float uL,focal,uD,uS0,uK0,uK1,uD0,uD1,uT,uScale,uJit,uSlab;
+varying float c;
 float ub(float s){s*=127.;return (s<0.?s+256.:s)/255.;}               // 第 4 字节是无符号密度码
 void main(){
   vec3 b=aB*uS0;vec3 u=aQ+mix(b*uD0+aR0.xyz*uK0,b*uD1+aR1.xyz*uK1,uT);
   u+=(fract(aQ*vec3(917.3,733.7,1181.9)+aB.zxy*37.)-.5)*uJit;          // 早期打散初始晶格的规则纹理
-  vec3 s=fract(u-uC+.5)-.5;float k=1.-smoothstep(.40,.50,length(s));
+  vec3 s=fract(u-uC+.5)-.5;float k=1.-smoothstep(.42,.49,length(s));
   vec3 w=uR*s*uL*uScale+uF;vec4 v=viewMatrix*vec4(w,0.);v.w=1.;gl_Position=projectionMatrix*v;
-  float z=-v.z;if(z<=0.||k<.003){gl_Position=vec4(2.,2.,2.,1.);gl_PointSize=1.;c=vec3(0.);return;}
+  float z=-v.z;if(z<=0.||k<.003){gl_Position=vec4(2.,2.,2.,1.);gl_PointSize=1.;c=0.;return;}
   float rho=mix(ub(aR0.w),ub(aR1.w),uT)*4.-1.;                      // log10 ρ/ρ̄
-  float t=clamp((rho+.15)/2.1,0.,1.);
-  float g;float px=uSize*uScale*(.8+.7*t)*focal/z;gl_PointSize=min(pointPx(px,uMin,g),64.);
-  float e=uGlow>.5?.012+.10*t:.13+.42*t+1.7*t*t*t;
-  c=webColor(t)*e*uGainN*g*k*fade*smoothstep(.02,.15,z/uD);
+  float h=clamp(7.2*exp2(-rho*1.107),2.1,7.6);                          // 核直径（Mpc）∝ ρ^(-1/3)
+  float g,q=(z-uD)/(uSlab*uScale);gl_PointSize=min(pointPx(h*uScale*focal/z,1.7,g),40.);
+  c=g/(h*h)*k*(.10+.90*exp(-q*q))*smoothstep(.02,.15,z/uD);
 }`;
-const EVO_FRAG = /* glsl */`${SPRITE}varying vec3 c;uniform float uGlow;void main(){gl_FragColor=vec4(c*(uGlow>.5?softDot(gl_PointCoord):starDot(gl_PointCoord)),1.);}`;
+const EVO_FRAG = /* glsl */`${SPRITE}varying float c;void main(){gl_FragColor=vec4(c*starDot(gl_PointCoord));}`;
+const EVO_COMP = /* glsl */`${COLOR}varying vec2 vUv;uniform sampler2D t;uniform float fade,uNorm;
+void main(){float m=texture2D(t,vUv).r*uNorm,y=clamp(log2(1.+m*1.1)/5.6,0.,1.2);
+gl_FragColor=vec4(webColor(clamp(y*1.25-.03,0.,1.))*(y*.10+y*y*.85+y*y*y*y*1.6)*1.6*fade,1.);}`;
 
 const add = { transparent: true, depthWrite: false, depthTest: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendEquation: THREE.AddEquation };
 const U = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, { value: v }]));
@@ -211,7 +215,7 @@ export default class CosmicWeb {
     const ib = new THREE.InterleavedBuffer(o, 4), g = new THREE.BufferGeometry();
     g.setAttribute('aP', new THREE.InterleavedBufferAttribute(ib, 3, 0, true)); g.setAttribute('aD', new THREE.InterleavedBufferAttribute(ib, 1, 3, true));
     const m = new THREE.ShaderMaterial({ vertexShader: PT_VERT, fragmentShader: PT_FRAG, ...add,
-      uniforms: U({ uR: R3, uC: v3(), uF: v3(), uCam: v3(), uL: L, focal: 1, fade: 1, uD: 1, uSize: size, uMk: v3(), uFar: isFar, uGainN: 1, uSlab: 0.2 }) });
+      uniforms: U({ uR: R3, uC: v3(), uF: v3(), uCam: v3(), uL: L, focal: 1, fade: 1, uD: 1, uSize: size, uMk: v3(), uFar: isFar, uGainN: 1, uSlab: 0.2, uEnd: 1e9, uTap: 1 }) });
     const p = new THREE.Points(g, m); p.frustumCulled = false; p.n = n; p.L = L; p.sun = L === LA ? SUN_A : SUN_B; this.root.add(p); return p;
   }
 
@@ -224,7 +228,7 @@ export default class CosmicWeb {
     const lg = f.logD, d = f.d / MPC, U1 = MPC, x = this.w ??= { F: v3(), C: v3() };
     x.F.set((f.focus[0] - f.cam[0]) / U1, (f.focus[1] - f.cam[1]) / U1, (f.focus[2] - f.cam[2]) / U1); x.C.set(f.cam[0] / U1, f.cam[1] / U1, f.cam[2] / U1);
     const evo = this.evolve && !!this.evo, on = this.sim && !evo;   // 演化数据到位之前，继续显示原来的宇宙网
-    if (this.evo) this.evo.visible = this.evoGlow.visible = evo; if (evo) this.updateEvo(f, d, x);
+    if (this.evoComp) this.evoComp.visible = evo; if (evo) this.updateEvo(f, d, x);
     // 中心让位给真实巡天；远到星系层淡出之后，遮罩随之消失
     const mw = smoothstep(25.45, 26.0, lg), mk = (this.mk ??= v3()).set(0.28 + 0.24 * mw, 60 + 190 * mw, 360 + 840 * mw);   // (中心亮度, 起, 止 Mpc)
     const wA = 1 - smoothstep(25.15, 25.6, lg), wB = smoothstep(24.95, 25.5, lg) * (1 - smoothstep(25.85, 26.3, lg)), wF = smoothstep(25.6, 26.15, lg);
@@ -233,20 +237,21 @@ export default class CosmicWeb {
       p.visible = on && wPt[i] > 0.004; if (!p.visible) return;
       const u = p.material.uniforms; u.uF.value.copy(x.F); u.uCam.value.copy(x.C); if (i < 2) this.boxCoord(u.uC.value, f, p.sun, p.L);
       u.focal.value = f.focal; u.fade.value = this.fade; u.uD.value = d; u.uMk.value.copy(mk);
-      u.uGainN.value = wPt[i] * [1.5, 1.1, 0.6][i] / Math.sqrt(f.quality.points);
-      p.geometry.setDrawRange(0, p.n * f.quality.points);
+      const w = wPt[i], cnt = Math.ceil(p.n * f.quality.points * w);               // 亮度权重 w 用“画多少点”实现：总通量 ∝ w，本层合计 ≤150 万点
+      u.uGainN.value = [1.5, 1.1, 0.6][i] / Math.sqrt(f.quality.points); u.uTap.value = Math.max(1, cnt * 0.3 * (1 - w)); u.uEnd.value = w >= 1 ? 1e9 : cnt;
+      p.geometry.setDrawRange(0, cnt);
     });
     this.lift = { d };
-    this.comp.visible = evo || (on && this.glow > 0); this.showEvo = evo; this.comp.material.uniforms.fade.value = this.fade;
+    this.comp.visible = on && this.glow > 0; this.showEvo = evo; this.comp.material.uniforms.fade.value = this.fade;
   }
 
   prepass(r, f, cam3) {
-    if (!this.comp.visible) return;
-    const k = f.pr * (f.pr > 1.2 ? (this.showEvo || f.logD < 25.9 ? 0.62 : f.logD > 26.48 && f.logD < 26.72 ? 0.55 : 0.72) : 1), W = Math.max(2, Math.round(f.w * k)), H = Math.max(2, Math.round(f.h * k)); // 随 quality.scale 一起降级
+    if (!this.comp.visible && !this.showEvo) return;
+    const k = f.pr * (f.pr > 1.2 ? (this.showEvo ? 0.8 : f.logD < 25.9 ? 0.62 : f.logD > 26.48 && f.logD < 26.72 ? 0.55 : 0.72) : 1), W = Math.max(2, Math.round(f.w * k)), H = Math.max(2, Math.round(f.h * k)); // 随 quality.scale 一起降级
     if (this.rt.width !== W || this.rt.height !== H) this.rt.setSize(W, H);
     const l = this.lift, x = this.w, tan = Math.tan((f.fov * Math.PI) / 360);
     r.setRenderTarget(this.rt); r.setClearColor(0x000000, 1); r.clear(true, false, false);
-    if (this.showEvo) { this.evoGlow.material.uniforms.focal.value = (H / 2) / tan; r.render(this.evoScene, cam3); return; }
+    if (this.showEvo) { this.evo.material.uniforms.focal.value = H / 2 / tan; r.render(this.evoScene, cam3); return; }
     for (const m of this.fsScene.children) { m.material.uniforms.uView.value.setFromMatrix4(cam3.matrixWorld); m.material.uniforms.uTan.value.set((tan * f.w) / f.h, tan); }
     const lg = f.logD, wV = 1 - smoothstep(26.5, 26.72, lg); this.vol.visible = wV > 0.004;
     if (this.vol.visible) {
@@ -291,10 +296,11 @@ export default class CosmicWeb {
     for (let i = 2; i < order.length; i += 3) await Promise.all(order.slice(i, i + 3).map(get));
   }
   buildEvo(n) {
-    const mk = (glow) => new THREE.ShaderMaterial({ vertexShader: EVO_VERT, fragmentShader: EVO_FRAG, ...add, uniforms: { ...U({ uR: R3, uC: v3(), uF: v3(), uCam: v3(), uL: this.evoMeta.L, focal: 1, fade: 1, uD: 1, uSize: glow ? 9 : 1.0, uGainN: glow ? 1 : 2.2, uS0: this.evoMeta.scale, uK0: 0, uK1: 0, uD0: 1, uD1: 1, uT: 0, uJit: 0, uScale: 1, uGlow: glow, uMin: glow ? 2 : 1.6 }) } });
-    this.evo = new THREE.Points(this.evoGeo, mk(0)); this.evo.frustumCulled = false; this.evo.visible = false; this.root.add(this.evo); this.evo.n = n;
-    const g2 = this.evoGeo2 = new THREE.BufferGeometry(); for (const k of ['aQ', 'aB']) g2.setAttribute(k, this.evoGeo.getAttribute(k)); g2.setDrawRange(0, n / 12 | 0);
-    this.evoGlow = new THREE.Points(g2, mk(1)); this.evoGlow.frustumCulled = false; this.evoScene = new THREE.Scene(); this.evoScene.add(this.evoGlow);
+    const u = U({ uR: R3, uC: v3(), uF: v3(), uL: this.evoMeta.L, focal: 1, uD: 1, uS0: this.evoMeta.scale, uK0: 0, uK1: 0, uD0: 1, uD1: 1, uT: 0, uJit: 0, uScale: 1, uSlab: 60 });
+    const p = new THREE.Points(this.evoGeo, new THREE.ShaderMaterial({ vertexShader: EVO_VERT, fragmentShader: EVO_FRAG, ...add, uniforms: u })); p.frustumCulled = false; p.n = n;
+    this.evoScene = new THREE.Scene(); this.evoScene.add(p);
+    this.evoComp = new THREE.Mesh(this.tri, new THREE.ShaderMaterial({ vertexShader: FS, fragmentShader: EVO_COMP, uniforms: U({ t: this.rt.texture, fade: 1, uNorm: 1 }), ...add })); this.evoComp.frustumCulled = false; this.evoComp.visible = false; this.root.add(this.evoComp);
+    this.evo = p;
   }
   updateEvo(f, d, x) {
     if (!this.evo) return;
@@ -302,14 +308,12 @@ export default class CosmicWeb {
     for (let k = 0; k < N; k++) if (this.snap[k]) { if (A[k] <= age) i = k; }
     for (let k = N - 1; k > i; k--) if (this.snap[k]) j = k; if (j <= i) j = i;
     if (this.seg !== i * 100 + j) {                            // 换段：只重绑缓冲，不重新上传
-      this.seg = i * 100 + j; for (const g of [this.evoGeo, this.evoGeo2]) { g.setAttribute('aR0', this.snap[i].res); g.setAttribute('aR1', this.snap[j].res); }
+      this.seg = i * 100 + j; this.evoGeo.setAttribute('aR0', this.snap[i].res); this.evoGeo.setAttribute('aR1', this.snap[j].res);
     }
     const a = 1 / (1 + redshiftOfAge(age)), D = growth(a), t = i === j ? 0 : clamp((D - M.D[i]) / (M.D[j] - M.D[i]), 0, 1), sc = this.physical ? a : 1;
-    for (const p of [this.evo, this.evoGlow]) {
-      const u = p.material.uniforms; u.uF.value.copy(x.F); this.boxCoord(u.uC.value, f, SUN_A, M.L); u.uD.value = d; u.uScale.value = sc; u.uJit.value = (1.3 / M.m) * (1 - D) ** 2;
-      u.uD0.value = M.D[i]; u.uD1.value = M.D[j]; u.uK0.value = M.rs[i]; u.uK1.value = M.rs[j]; u.uT.value = t;
-    }
-    const u = this.evo.material.uniforms; u.focal.value = f.focal; u.fade.value = this.fade; this.evo.geometry.setDrawRange(0, this.evo.n * f.quality.points);
+    const u = this.evo.material.uniforms, q = f.quality.points, slab = 55; u.uF.value.copy(x.F); this.boxCoord(u.uC.value, f, SUN_A, M.L); u.uD.value = d; u.uScale.value = sc; u.uSlab.value = slab; u.uJit.value = (1.3 / M.m) * (1 - D) ** 2;
+    u.uD0.value = M.D[i]; u.uD1.value = M.D[j]; u.uK0.value = M.rs[i]; u.uK1.value = M.rs[j]; u.uT.value = t; this.evoGeo.setDrawRange(0, this.evo.n * q);
+    const c = this.evoComp.material.uniforms; c.fade.value = this.fade; c.uNorm.value = 1 / ((this.evo.n * q / M.L ** 3) * (slab * 1.77 * 0.9 + 0.1 * M.L * 0.9) * 0.096);   // 归一到平均投影密度 = 1
   }
 
   setOption(k, v) {
@@ -322,21 +326,21 @@ export default class CosmicWeb {
       this.evolve = v; if (v) this.loadEvolve().catch((e) => { console.error(e); this.evoLoading = false; }); }
   }
   targets() {
-    const M = (p) => p.map((v) => v * MPC), sim = 'simulated';
+    const M = (p) => p.map((v) => v * MPC), sim = 'simulated', seen = () => !this.showEvo && this.sim;
     return [
-      { id: 'cosmicweb', name: '宇宙网', en: 'Cosmic Web', sub: 'N 体模拟', alias: ['宇宙大尺度结构', '纤维结构', 'large-scale structure', 'web'], kind: 'structure', pos: M([-212, 168, 96]), radius: 60 * MPC, minD: 90 * MPC, show: [25.12, 26.25], priority: 62, viewLogD: 25.42, origin: sim,
+      { id: 'cosmicweb', name: '宇宙网', en: 'Cosmic Web', sub: 'N 体模拟', alias: ['宇宙大尺度结构', '纤维结构', 'large-scale structure', 'web'], kind: 'structure', pos: M([-212, 168, 96]), radius: 60 * MPC, minD: 90 * MPC, show: [25.12, 26.25], visible: seen, priority: 62, viewLogD: 25.42, origin: sim,
         desc: '宇宙最大的结构：暗物质在引力作用下织成的三维网络。星系沿纤维排列，在交点聚成星系团，纤维之间是几乎空无一物的巨大空洞。画面来自为本作品专门运行的 N 体模拟——1678 万个粒子从大爆炸后约 5000 万年一直演化到今天。它与真实宇宙统计性质相同，但并非逐一对应的真实天体。',
         facts: [['典型网格', '约 1–4 亿光年'], ['星系所在', '纤维与节点占不到 1/10 体积，却聚集约六成物质'], ['模拟', '256³ 粒子 · 512³ 引力网格 · 2LPT 初始条件'], ['初始涨落', 'Planck 2018 参数，十万分之一量级'], ['数据性质', '模拟（统计上与真实宇宙一致）']] },
-      { id: 'sim_node', name: '宇宙网节点', en: 'Cosmic Web Node', sub: '模拟 · 星系团', alias: ['节点', '星系团节点', 'node'], kind: 'structure', pos: M([224.5, 251.6, 105.7]), radius: 6 * MPC, minD: 14 * MPC, show: [24.6, 25.72], priority: 40, viewLogD: 24.95, origin: sim,
+      { id: 'sim_node', name: '宇宙网节点', en: 'Cosmic Web Node', sub: '模拟 · 星系团', alias: ['节点', '星系团节点', 'node'], kind: 'structure', pos: M([224.5, 251.6, 105.7]), radius: 6 * MPC, minD: 14 * MPC, show: [24.6, 25.72], visible: seen, priority: 40, viewLogD: 24.95, origin: sim,
         desc: '多条纤维交汇之处，物质沿着纤维源源不断流入，堆积成宇宙中最大的引力束缚天体——星系团。这是模拟中附近最重的一个节点，质量与真实的后发座星系团相当或更大。',
         facts: [['质量', '约 4×10¹⁵ 太阳质量（6 Mpc 内）'], ['中心密度', '超过宇宙平均的数百倍'], ['热气体', '真实星系团中可达 1 亿 K，发出 X 射线'], ['数据性质', '模拟']] },
-      { id: 'sim_filament', name: '宇宙纤维', en: 'Cosmic Filament', sub: '模拟', alias: ['纤维', '大尺度纤维', 'filament'], kind: 'structure', pos: M([109.1, 103.0, -265.9]), radius: 18 * MPC, minD: 25 * MPC, show: [24.6, 25.62], priority: 36, viewLogD: 25.0, origin: sim,
+      { id: 'sim_filament', name: '宇宙纤维', en: 'Cosmic Filament', sub: '模拟', alias: ['纤维', '大尺度纤维', 'filament'], kind: 'structure', pos: M([109.1, 103.0, -265.9]), radius: 18 * MPC, minD: 25 * MPC, show: [24.6, 25.62], visible: seen, priority: 36, viewLogD: 25.0, origin: sim,
         desc: '连接星系团的“高速公路”，长可达数千万至上亿光年，横截面只有几百万光年。宇宙中大部分星系诞生并生活在纤维里；其中稀薄的温热气体藏着长期“失踪”的那部分普通物质。',
         facts: [['长度', '约 0.3–3 亿光年'], ['粗细', '约 500 万–1000 万光年'], ['密度', '平均值的约 5–50 倍'], ['数据性质', '模拟']] },
-      { id: 'sim_void', name: '宇宙空洞', en: 'Cosmic Void', sub: '模拟', alias: ['空洞', '巨洞', 'void'], kind: 'structure', pos: M([36.8, -225.4, -197.0]), radius: 24 * MPC, minD: 30 * MPC, show: [24.7, 25.68], priority: 36, viewLogD: 25.1, origin: sim,
+      { id: 'sim_void', name: '宇宙空洞', en: 'Cosmic Void', sub: '模拟', alias: ['空洞', '巨洞', 'void'], kind: 'structure', pos: M([36.8, -225.4, -197.0]), radius: 24 * MPC, minD: 30 * MPC, show: [24.7, 25.68], visible: seen, priority: 36, viewLogD: 25.1, origin: sim,
         desc: '纤维之间的巨大空隙。这里起初只比周围稀薄一点点，物质不断被四周的引力拉走，于是越来越空，并且膨胀得比宇宙平均更快。空洞占据了宇宙大部分体积。',
         facts: [['直径', '约 1–3 亿光年'], ['密度', '平均值的约 10–20%'], ['占宇宙体积', '约六至八成'], ['真实例子', '牧夫座空洞，直径约 3.3 亿光年'], ['数据性质', '模拟']] },
-      { id: 'homogeneity', name: '均匀的尽头', en: 'End of Greatness', sub: '大尺度均匀性', alias: ['宇宙学原理', '均匀性', '宇宙学原理 均匀 各向同性', 'cosmological principle'], kind: 'structure', pos: M([1850, 1500, -900]), radius: 160 * MPC, minD: 400 * MPC, show: [26.02, 26.62], priority: 44, viewLogD: 26.3, origin: sim,
+      { id: 'homogeneity', name: '均匀的尽头', en: 'End of Greatness', sub: '大尺度均匀性', alias: ['宇宙学原理', '均匀性', '宇宙学原理 均匀 各向同性', 'cosmological principle'], kind: 'structure', pos: M([1850, 1500, -900]), radius: 160 * MPC, minD: 400 * MPC, show: [26.02, 26.62], visible: seen, priority: 44, viewLogD: 26.3, origin: sim,
         desc: '继续后退，奇迹发生了：结构不再变大。超过约 3 亿光年后平均下来，宇宙处处看起来都一样，像一块细腻的海绵；更长的“长城”虽然存在，但只是稀疏的统计起伏。这就是宇宙学原理——也是整个现代宇宙学的基石。为了让纤维在这个尺度仍能看清，这里的明暗反差经过增强。',
         facts: [['均匀化尺度', '约 2.5–3.5 亿光年以上'], ['重子声学振荡', '共动 147 Mpc（约 4.8 亿光年）的特征尺'], ['画面处理', '按各尺度起伏增强对比；远处为更早的时代'], ['数据性质', '模拟']] },
     ];

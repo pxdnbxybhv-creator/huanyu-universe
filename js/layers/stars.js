@@ -43,7 +43,7 @@ void main(){vec3 c=texture2D(t,vUv).rgb;c*=c;float l=dot(c,vec3(.3,.55,.15));
 
 const BODY_VERT = /* glsl */`uniform float ext;uniform vec3 c;uniform float rad;varying vec2 q;void main(){q=position.xy*ext;vec4 v=viewMatrix*vec4(c,1.);v.xy+=q*rad;gl_Position=projectionMatrix*v;gl_Position.z=0.;}`;
 const BODY_FRAG = /* glsl */`${NOISE}
-uniform vec3 col,colHot;uniform float t,fade,ext,cell,rough,glow,px;uniform mat3 rot;varying vec2 q;
+uniform vec3 col,colHot;uniform float t,fade,ext,cell,rough,glow,px,lum;uniform mat3 rot;varying vec2 q;
 void main(){float r=length(q);float aa=1.5/px;float disc=1.-smoothstep(1.-aa,1.+aa*.3,r);vec3 o=vec3(0);
  if(r<1.){float mu=sqrt(1.-r*r);vec3 n=rot*vec3(q,mu);
   vec3 w=vec3(vnoise(n*cell*.7+t*.02),vnoise(n*cell*.7+9.),vnoise(n*cell*.7+23.))-.5;
@@ -52,7 +52,7 @@ void main(){float r=length(q);float aa=1.5/px;float disc=1.-smoothstep(1.-aa,1.+
   float ld=1.-.72*(1.-mu)-.16*(1.-mu)*(1.-mu);                                    // 临边昏暗：越靠边看到的层越高、越冷
   vec3 lim=col*col*mix(vec3(1),col,.6);vec3 c=mix(lim,mix(col,colHot,.35+.65*s*rough+(1.-rough)*.35),smoothstep(-.1,.75,mu));
   float spot=smoothstep(.60,.80,fbm(n*cell*.55+31.))*rough*.6*smoothstep(.1,.5,mu);
-  o=c*ld*(1.-spot)*mix(1.,.45+1.05*s,rough*.85)*1.75;}
+  o=c*ld*(1.-spot)*mix(1.,.40+1.1*s,rough*.85)*lum;}
  float h=max(r-1.,0.),a=atan(q.y,q.x+1e-6);float ray=.55+.9*vnoise(vec3(cos(a)*2.6,sin(a)*2.6,t*.04+h*.35))*vnoise(vec3(cos(a)*7.,sin(a)*7.,3.-t*.03));
  vec3 cor=col*(.55*exp(-h*22.)+.13*exp(-h*4.2)*ray*1.6+.018/(1.+h*h*3.))*glow*smoothstep(ext,ext*.4,r);
  o=o*disc+cor*(1.-disc);gl_FragColor=vec4(o*fade,disc*fade);}`;
@@ -90,7 +90,7 @@ export default class Stars {
     this.lines = new THREE.LineSegments(lg, new THREE.ShaderMaterial({ uniforms: { fade: U(0) }, vertexShader: 'void main(){gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'uniform float fade;void main(){gl_FragColor=vec4(vec3(.30,.46,.66)*fade,1.);}', ...add })); this.lines.frustumCulled = false; this.lines.visible = false; this.root.add(this.lines); this.lineOn = false; this.lineA = 0;
 
     // 近距离恒星球体
-    this.bu = { c: U(new THREE.Vector3()), rad: U(1), ext: U(5), col: U(new THREE.Vector3(1, 1, 1)), colHot: U(new THREE.Vector3(1, 1, 1)), t: U(0), fade: U(1), cell: U(4), rough: U(0.7), glow: U(1), px: U(10), rot: U(new THREE.Matrix3()) };
+    this.bu = { c: U(new THREE.Vector3()), rad: U(1), ext: U(5), col: U(new THREE.Vector3(1, 1, 1)), colHot: U(new THREE.Vector3(1, 1, 1)), t: U(0), fade: U(1), cell: U(4), rough: U(0.7), glow: U(1), lum: U(1), px: U(10), rot: U(new THREE.Matrix3()) };
     this.body = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms: this.bu, vertexShader: BODY_VERT, fragmentShader: BODY_FRAG, transparent: true, depthWrite: false, depthTest: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor })); this.body.frustumCulled = false; this.body.visible = false; this.body.renderOrder = 10; this.scene.add(this.body);
     this.made = new Map();
     // 4K 先用，空闲后换 8K
@@ -137,8 +137,8 @@ export default class Stars {
     const u = this.bu, o = t.star, c = f.cam, w = smoothstep(0.7, 5, px); s.hideId.value = o.i; s.wHide.value = 1 - w;
     u.c.value.set((t.pos[0] - c[0]) / PC, (t.pos[1] - c[1]) / PC, (t.pos[2] - c[2]) / PC); u.rad.value = t.radius / PC;
     const giant = o.R > 60, big = f.h * f.pr * 0.5; u.ext.value = clamp(big / px * 1.6, 1.25, 7); u.px.value = px;
-    if (this.bodyId !== o.i) { this.bodyId = o.i; const a = starColor(o.T, 1.5), b = starColor(Math.min(o.T * 1.13 + 150, 30000), 1.2); u.col.value.set(...a); u.colHot.value.set(...b); u.cell.value = giant ? 1.6 : o.R > 8 ? 3 : 7; u.rough.value = o.T > 9000 ? 0.25 : o.T > 7000 ? 0.45 : giant ? 1 : 0.8; }
-    u.t.value = f.t; u.fade.value = w * this.fade; u.glow.value = 1; const e = u.rot.value, q = cam.quaternion; e.setFromMatrix4((this._m ??= new THREE.Matrix4()).makeRotationFromQuaternion(q));
+    if (this.bodyId !== o.i) { this.bodyId = o.i; const a = starColor(o.T * 0.94, 1.65), b = starColor(Math.min(o.T * 1.07 + 60, 30000), 1.35); u.col.value.set(...a); u.colHot.value.set(...b); u.lum.value = 0.62 + 1.0 * smoothstep(3300, 9500, o.T); u.glow.value = 0.55 + 0.45 * smoothstep(3300, 7000, o.T); u.cell.value = giant ? 1.6 : o.R > 8 ? 3 : 7; u.rough.value = o.T > 9000 ? 0.25 : o.T > 7000 ? 0.45 : giant ? 1 : 0.8; }
+    u.t.value = f.t; u.fade.value = w * this.fade; const e = u.rot.value, q = cam.quaternion; e.setFromMatrix4((this._m ??= new THREE.Matrix4()).makeRotationFromQuaternion(q));
   }
 
   /** 点选任意一颗星表恒星 */

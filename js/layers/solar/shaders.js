@@ -67,7 +67,7 @@ void main(){
   vec3 Nl=normalize(N+(E*nt.x+U*nt.y)*(1.-ocean));
   float ecl=eclipse(vP,sun);
   // 太阳光穿过大气的红化
-  float o=chap(1./uH,0.,mu0);vec3 Ts=exp(-uTau*min(o,60.)*.85);
+  float o=chap(1./uH,0.,mu0);vec3 Ts=exp(-uTau*(min(o,60.)-1.)*.85);
   vec3 L=Ts*ecl*2.10;
   // 陆地与海洋
   float lum=dot(day,vec3(.3,.59,.11));
@@ -190,17 +190,17 @@ void main(){
   float g=.5,sp=0.,fac=0.;
   if(lod>.02){
     vec3 w=vO+.012*vec3(vnoise(vO*30.+time*.05),vnoise(vO*30.+9.),vnoise(vO*30.+23.));
-    float c1=cell(w*46.,time*.35);g=smoothstep(.02,.42,c1);
+    g=mix(smoothstep(.02,.45,cell(w*58.,time*.35)),fbm(w*34.+vec3(0,time*.05,0))*1.05,.45);
     float big=fbm(vO*5.+vec3(0,0,time*.006)),lat=abs(vO.y);
     float band=smoothstep(.62,.45,lat)*smoothstep(.06,.18,lat);                       // 黑子活动带（纬度约 5–35°）
-    float ar=vnoise(vO*4.6+13.)*.65+vnoise(vO*11.+5.)*.35+(vnoise(vO*46.)-.5)*.07;
-    sp=smoothstep(.735,.785,ar)*band;fac=smoothstep(.60,.72,ar)*band;
-    g=mix(.62,.62+(g-.5)*.62+(big-.47)*.55,lod);
+    float act=smoothstep(.56,.74,vnoise(vO*3.7+13.))*band,sn=vnoise(vO*15.+5.)*.62+vnoise(vO*34.)*.30+vnoise(vO*95.)*.08;  // 活动区里的小黑子群
+    sp=act*(.50*smoothstep(.60,.635,sn)+.42*smoothstep(.675,.70,sn));fac=act*smoothstep(.40,.62,vnoise(w*24.+3.));
+    g=mix(.62,.58+(g-.5)*.72+(big-.47)*.8,lod);
   }
   // 临边昏暗（Eddington 近似，蓝光更陡 → 边缘偏橙红）
-  vec3 ld=vec3(pow(mu,.38),pow(mu,.62),pow(mu,.95));ld=mix(vec3(.30,.22,.13),vec3(1.),ld);
-  vec3 col=vec3(1.,.80,.50)*ld*(.35+g*1.05);
-  col*=1.-.82*sp*lod;col+=vec3(1.,.72,.38)*fac*(1.-sp)*(1.-mu)*.5*lod;
+  vec3 ld=vec3(pow(mu,.38),pow(mu,.62),pow(mu,.95));ld=mix(vec3(.30,.20,.10),vec3(1.),ld);
+  vec3 col=mix(vec3(1.,.86,.62),vec3(1.,.66,.28),lod)*ld*(.35+g*1.05);
+  col*=1.-sp*lod;col+=vec3(1.,.74,.42)*fac*(1.-sp)*(.10+.55*(1.-mu))*lod;
   gl_FragColor=vec4(col*gain*fade,1.);
 }`;
 // 日冕 + 星光辉光：屏幕对齐的方片，uv 以设备像素计
@@ -257,10 +257,10 @@ void main(){
   vec4 v=modelViewMatrix*vec4(p,1.);gl_Position=projectionMatrix*v;
   float cs=floor(ael.w*65535.+.5),s=floor(cs/256.),c=cs-s*256.;s/=255.;
   float r=length(p),sz=(c>4.5&&c<5.5)?.0052*r:c>5.5?.0040*r:c>3.5?.0028*(.6+.4*r):.0036*r;
-  float g,px=min(sz*(.40+1.25*s*s*s)*focal/max(-v.z,1e-6),(1.5+1.7*s)*pr);gl_PointSize=pointPx(px,1.35*pr,g);
+  float g,px=min(sz*(.40+1.25*s*s*s)*focal/max(-v.z,1e-6),(1.45+1.15*s)*pr);gl_PointSize=pointPx(px,1.35*pr,g);
   vec3 k=c<.5?vec3(1.,.80,.60):c<1.5?vec3(.95,.82,.68):c<2.5?vec3(.80,.80,.80):c<3.5?vec3(.86,.68,.55):c<4.5?vec3(1.,.66,.42):c<5.5?vec3(.78,.80,.92):c<6.5?vec3(.86,.62,.50):vec3(.58,.86,.92);
   if(c>4.5&&c<5.5)k=mix(vec3(.95,.62,.48),vec3(.66,.80,1.),fract(s*7.3+e*5.));        // 海外天体从很红到中性蓝灰都有
-  vc=k*g*fade*(.13+.62*s*s)*(c>4.5?ampOut:ampIn);
+  vc=k*g*fade*(.12+.44*s*s)*(c>4.5?ampOut:ampIn);
 }`;
 export const DOT_FS = HEAD + SPRITE + /* glsl */`varying vec3 vc;void main(){gl_FragColor=vec4(vc*softDot(gl_PointCoord)*1.6,1.);}`;
 
@@ -279,7 +279,7 @@ void main(){vec3 N=normalize(vNn),V=normalize(-vP);float f=1.-abs(dot(N,V));vec3
 
 // —— 奥尔特云 / 彗星 ——
 export const OORT_VS = HEAD + POINT + /* glsl */`attribute float s;uniform float focal,pr,fade;varying vec3 vc;void main(){vec4 v=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*v;float r=length(position),g;
-float px=min(r*.004*(.5+s)*focal/-v.z,3.*pr);gl_PointSize=pointPx(px,1.4*pr,g);vc=mix(vec3(.62,.78,1.),vec3(1.,.86,.74),s*s)*g*fade*(.05+.22*s*s*s);}`;
+float px=min(r*.0032*(.6+.5*s)*focal/-v.z,1.7*pr);gl_PointSize=pointPx(px,1.25*pr,g);vc=vec3(.50,.70,1.)*g*fade*(.055+.075*s);}`;
 export const TAIL_VS = HEAD + /* glsl */`
 uniform vec3 dir;uniform float len;varying vec2 q;void main(){q=position.xy;vec4 v=modelViewMatrix*vec4(0.,0.,0.,1.);vec3 D=normalize(mat3(viewMatrix)*dir);
 vec3 S=normalize(cross(D,normalize(v.xyz)));v.xyz+=D*len*position.y+S*len*position.x;gl_Position=projectionMatrix*v;}`;

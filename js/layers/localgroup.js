@@ -4,11 +4,23 @@ import * as THREE from 'three';
 import { MPC, KPC, clamp, smoothstep } from '../core/frames.js';
 import { POINT, SPRITE } from '../core/glsl.js';
 import { GalaxyVolume, discNormal, majorAxis } from '../galaxy/GalaxyVolume.js';
-import { SpriteQuads, farMag } from '../galaxy/SpriteQuads.js';
+import { SpriteQuads, farMag, readBin, unquant } from '../galaxy/SpriteQuads.js';
 
 const CELL = { E: 0, S0: 1, Sa: 2, Sab: 6, Sb: 4, Sbc: 7, Sc: 8, Scd: 11, SBb: 5, SBc: 9, Irr: 13 };
 const MW = [8.178, 0, 0], MAXVOL = 4;
+const HALO = [0.95, 0.86, 0.78];
 const rng = (s) => () => { s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+
+// 以侧面闻名的星系，前往时保留侧视
+const EDGE = new Set(['m104', 'ngc891', 'ngc4565', 'ngc4631', 'ngc3628', 'ngc55', 'ngc4945', 'cena']);
+/** 观看角度：站在朝向我们的一侧，视线与盘面法线成 deg 度（从地球看，许多星系只露出薄薄的侧面） */
+function face(n, pos, deg) {
+  const L = Math.hypot(...pos), h = pos.map((v) => -v / L); let k = n[0] * h[0] + n[1] * h[1] + n[2] * h[2];
+  const m = k < 0 ? n.map((v) => -v) : n; k = Math.abs(k);
+  let t = h.map((v, i) => v - m[i] * k), l = Math.hypot(...t); if (l < 0.05) { t = [m[1], -m[0], 0]; l = Math.hypot(...t) || 1; }
+  const a = (deg * Math.PI) / 180, d = m.map((v, i) => v * Math.cos(a) + (t[i] / l) * Math.sin(a));
+  return { yaw: Math.atan2(d[0], d[2]), pitch: Math.max(-1.35, Math.min(1.35, Math.asin(d[1]))) };
+}
 
 export default class LocalGroup {
   id = 'localgroup'; unit = KPC;
@@ -24,23 +36,25 @@ export default class LocalGroup {
 
   async load(engine) {
     this.engine = engine; const L = engine.loader;
-    const [heroes, dw, atlas] = await Promise.all([L.json('data/localgroup_heroes.json'), L.json('data/localgroup_dwarfs.json'), L.texture('textures/galaxies_atlas.jpg', { srgb: false, sizeHint: 160000 })]);
-    this.quads = new SpriteQuads(atlas, heroes.length + 2); this.root.parent.add(this.quads.mesh);
+    const [heroes, dw, vol, atlas] = await Promise.all([L.json('data/localgroup_heroes.json'), L.json('data/localgroup_dwarfs.json'), L.bin('data/localgroup_volume.bin', 12000), L.texture('textures/galaxies_atlas.jpg', { srgb: false, sizeHint: 160000 })]);
+    this.quads = new SpriteQuads(atlas, heroes.length + 8); this.root.parent.add(this.quads.mesh);
     this.heroes = heroes.map((h) => {
       const n = discNormal(h.ra, h.dec, h.pa, h.inc, 1);
-      return { h, p: h.p, R: h.R, n, cell: h.cell ?? CELL[h.type] ?? 4, tint: h.type === 'E' ? [1, 0.9, 0.76] : [1, 1, 1], gain: (h.prm.gain ?? 1) * (h.type === 'E' ? 0.8 : 1), params: { type: h.type, R: h.R / 1.12, normal: n, xAxis: majorAxis(h.ra, h.dec, h.pa), mapSize: h.R > 15 || h.D < 5 ? 1024 : 512, points: h.D < 1.2 ? 60000 : 24000, ...h.prm }, vol: null, volFade: 0, used: 0, floor: { m31: 28, m33: 17, lmc: 6, smc: 4 }[h.id] ?? (h.pr >= 55 ? 8 : 0) };
+      return { h, p: h.p, R: h.R, n, cell: h.cell ?? CELL[h.type] ?? 4, tint: h.type === 'E' ? [1, 0.9, 0.76] : [1, 1, 1], gain: (h.prm.gain ?? 1) * (h.type === 'E' ? 0.8 : 1), params: { type: h.type, R: h.R / 1.12, normal: n, xAxis: majorAxis(h.ra, h.dec, h.pa), mapSize: h.R > 15 || h.D < 5 ? 1024 : 512, points: h.D < 1.2 ? 60000 : 24000, ...(h.type === 'E' ? { bulge: { L: 0.45 }, core: { L: 2.4 }, halo: { L: 0.05 }, pointGain: 1.6 } : h.type === 'S0' ? { bulge: { L: 1.7 } } : null), ...h.prm }, vol: null, volFade: 0, used: 0, floor: { m31: 36, m33: 22, lmc: 8, smc: 5 }[h.id] ?? 0, far: h.D < 1.3 ? 0 : h.pr >= 55 ? 13 : h.pr >= 32 ? 9 : 6.5 };
     });
-    this.mw = { p: MW, R: 17.5, n: [0, 1, 0], cell: 7, tint: [1, 0.98, 0.95], gain: 1, floor: 26 };
+    this.mw = { p: MW, R: 17.5, n: [0, 1, 0], cell: 7, tint: [1, 0.98, 0.95], gain: 1, floor: 32 };
     this.v = new THREE.Vector3(); this.act = []; this.frameNo = 0;
-    this.dw = dw; this.#buildDwarfs(dw); this.#buildJet(heroes.find((h) => h.id === 'm87')); this.#buildGuide(heroes, dw);
+    this.dw = dw; this.#buildDwarfs(dw, readBin(vol)); this.#buildJet(heroes.find((h) => h.id === 'm87')); this.#buildGuide(heroes, dw);
   }
 
   // —— 矮星系：柔光点 + 分辨恒星 ——
-  #buildDwarfs(dw) {
-    const n = dw.length, P = new Float32Array(n * 3), A = new Float32Array(n * 4), sp = [], sc = [], L = new THREE.Vector3(), E = new THREE.Vector3(), N = new THREE.Vector3(), W = new THREE.Vector3(), M = new THREE.Vector3(), K = new THREE.Vector3();
+  #buildDwarfs(dw, vol) {
+    const n0 = dw.length, n = n0 + vol.n, vp = unquant(vol.pos, vol.R), P = new Float32Array(n * 3), A = new Float32Array(n * 4), sp = [], sc = [], L = new THREE.Vector3(), E = new THREE.Vector3(), N = new THREE.Vector3(), W = new THREE.Vector3(), M = new THREE.Vector3(), K = new THREE.Vector3();
+    const glow = (i, rh, Lum, young, far) => { A[i * 4] = rh; A[i * 4 + 1] = clamp(0.30 * Lum ** 0.24, 0.02, 1); A[i * 4 + 2] = (young ? 1 : 0) + (far ? 2 : 0); A[i * 4 + 3] = clamp(0.5 * Lum ** 0.30 / Math.max(0.35, rh ** 0.5), 0.03, 0.9); };
+    P.set(vp, n0 * 3); for (let i = 0; i < vol.n; i++) glow(n0 + i, vol.rh[i], 10 ** (-0.4 * (vol.mv[i] + 16)), vol.gas[i], true);
     dw.forEach((d, i) => {
       P.set(d.p.map((v) => v * 1), i * 3); const Lum = 10 ** (-0.4 * (d.mv + 16)); const r = rng(i * 977 + 5), young = d.gas && d.mv < -9;
-      A[i * 4] = d.rh; A[i * 4 + 1] = clamp(0.30 * Lum ** 0.24, 0.02, 1); A[i * 4 + 2] = young ? 1 : 0; A[i * 4 + 3] = clamp(0.5 * (Lum ** 0.30) / Math.max(0.35, d.rh ** 0.5), 0.03, 0.9);
+      glow(i, d.rh, Lum, young, false);
       // 天球上的长轴方向 → 椭球三轴
       M.fromArray(majorAxis(d.ra, d.dec, d.pa)).normalize(); L.fromArray(d.p).normalize(); W.crossVectors(L, M).normalize();
       const q = 1 - clamp(d.e, 0, 0.8), ns = Math.round(clamp(90 + 900 * Lum ** 0.22, 60, 1500)), br = clamp(0.55 * Lum ** 0.10, 0.12, 0.8);
@@ -53,13 +67,13 @@ export default class LocalGroup {
     // 打乱，便于按质量截断
     const S = sp.length / 3, r = rng(3), ord = Uint32Array.from({ length: S }, (_, i) => i); for (let i = S - 1; i > 0; i--) { const j = (r() * (i + 1)) | 0; [ord[i], ord[j]] = [ord[j], ord[i]]; }
     const SP = new Float32Array(S * 3), SC = new Float32Array(S * 4); ord.forEach((o, i) => { for (let k = 0; k < 3; k++) SP[i * 3 + k] = sp[o * 3 + k]; for (let k = 0; k < 4; k++) SC[i * 4 + k] = sc[o * 4 + k]; });
-    this.u = { fade: { value: 1 }, focal: { value: 1 }, pr: { value: 1 }, d: { value: 1 } }; const opt = { uniforms: this.u, transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending };
+    this.u = { fade: { value: 1 }, focal: { value: 1 }, pr: { value: 1 }, d: { value: 1 }, dg: { value: 1 } }; const opt = { uniforms: this.u, transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending };
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('aA', new THREE.BufferAttribute(A, 4));
-    this.glow = new THREE.Points(g, new THREE.ShaderMaterial({ ...opt, vertexShader: `${POINT} attribute vec4 aA;uniform float fade,focal,pr,d;varying vec3 vC;varying float vS;
+    this.glow = new THREE.Points(g, new THREE.ShaderMaterial({ ...opt, vertexShader: `${POINT} attribute vec4 aA;uniform float fade,focal,pr,d,dg;varying vec3 vC;varying float vS;
 void main(){vec4 v=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*v;float D=length(v.xyz),t=6.4*aA.x*focal/D,g;
- float s=max(t,pr*(2.1+4.4*aA.y));gl_PointSize=min(s,240.*pr);float k=clamp(d/D,.12,1.6),n=smoothstep(3.*pr,40.*pr,t);
- vS=n;float dim=1.-.75*smoothstep(90.*pr,360.*pr,t);
- vC=mix(vec3(1.,.82,.62),vec3(.72,.85,1.),aA.z)*mix((.42+1.5*aA.y)*k,.42*aA.w,n)*dim*fade*(t>520.*pr?0.:1.);}`,
+ float s=max(t,pr*(1.8+4.7*aA.y*(.35+.65*dg)));gl_PointSize=min(s,240.*pr);float k=clamp(d/D,.12,1.6),n=smoothstep(3.*pr,40.*pr,t);
+ float fr=step(1.5,aA.z),bl=aA.z-2.*fr;vS=n;float dim=1.-.75*smoothstep(90.*pr,360.*pr,t);
+ vC=mix(vec3(1.,.82,.62),vec3(.72,.85,1.),bl)*mix((.42+1.5*aA.y)*k,.42*aA.w,n)*dim*fade*mix(dg,1.,fr)*(t>520.*pr?0.:1.);}`,
       fragmentShader: `varying vec3 vC;varying float vS;void main(){vec2 q=gl_PointCoord*2.-1.;float r=dot(q,q);if(r>1.)discard;float k=1.-r;gl_FragColor=vec4(vC*mix(k*k,exp(-3.6*sqrt(r))*k*1.5,vS),1.);}` }));
     const h = new THREE.BufferGeometry(); h.setAttribute('position', new THREE.BufferAttribute(SP, 3)); h.setAttribute('aC', new THREE.BufferAttribute(SC, 4)); this.nS = S;
     this.stars = new THREE.Points(h, new THREE.ShaderMaterial({ ...opt, vertexShader: `${POINT} attribute vec4 aC;uniform float fade,focal,pr;varying vec3 vC;
@@ -98,12 +112,12 @@ void main(){vec4 v=modelViewMatrix*vec4(position,1.);float D=length(v.xyz),t=aC.
 
   update(f, cam) {
     const r = this.root.position, q = this.quads, foc = f.focal, pr = f.pr, u = this.u; this.frameNo++;
-    u.fade.value = this.fade; u.focal.value = foc; u.pr.value = pr; u.d.value = Math.max(f.d / KPC, 120);
+    u.fade.value = this.fade; u.focal.value = foc; u.pr.value = pr; u.d.value = Math.max(f.d / KPC, 120); u.dg.value = 1 - 0.7 * smoothstep(22.8, 23.5, f.logD);
     this.glow.visible = this.on.dwarfs; this.stars.visible = this.on.dwarfs && f.logD < 22.6; this.stars.geometry.setDrawRange(0, Math.floor(this.nS * f.quality.points));
-    const gk = this.on.guide ? this.fade * smoothstep(21.75, 22.15, f.logD) * (1 - smoothstep(23.0, 23.4, f.logD)) * (1 - smoothstep(23.0, 23.3, f.logR)) : 0; this.guide.visible = this.zero.visible = gk > 0.003; this.uG.k.value = gk * 0.085; this.uG.d.value = f.d / KPC;
+    const gk = this.on.guide ? this.fade * smoothstep(21.75, 22.15, f.logD) * (1 - smoothstep(23.0, 23.4, f.logD)) * (1 - smoothstep(23.0, 23.3, f.logR)) : 0; this.guide.visible = this.zero.visible = gk > 0.003; this.uG.k.value = gk * 0.15; this.uG.d.value = f.d / KPC;
     if (this.jet) this.jet.visible = f.target?.id === 'm87' && f.logD < 22;
     // 手动选中的 2MRS 星系也可以“升格”为体渲染
-    const tg = f.target, gal = tg?.gal; if (gal && this.guest?.id !== tg.id) { this.#drop(this.guest); this.guest = { id: tg.id, p: tg.pos.map((v) => v / KPC), R: gal.R, n: gal.normal, cell: gal.cell, tint: [1, 1, 1], gain: 0, params: { type: gal.type, R: gal.R / 1.12, normal: gal.normal, seed: gal.seed, mapSize: 512, points: 20000 }, vol: null, volFade: 0, used: 0 }; }
+    const tg = f.target, gal = tg?.gal; if (gal && this.guest?.id !== tg.id) { this.#drop(this.guest); this.guest = { id: tg.id, p: tg.pos.map((v) => v / KPC), R: gal.R, n: gal.normal, cell: gal.cell, tint: [1, 1, 1], gain: 0, params: { type: gal.type, ...(gal.type === 'E' ? { bulge: { L: 0.45 }, core: { L: 2.4 }, halo: { L: 0.05 } } : gal.type === 'S0' ? { bulge: { L: 1.7 } } : null), R: gal.R / 1.12, normal: gal.normal, seed: gal.seed, mapSize: 512, points: 20000 }, vol: null, volFade: 0, used: 0 }; }
     this.guestIndex = this.guest ? +this.guest.id.slice(5) : -1;
     // 选出屏幕上最大的若干星系
     const act = this.act; act.length = 0;
@@ -116,11 +130,13 @@ void main(){vec4 v=modelViewMatrix*vec4(position,1.);float D=length(v.xyz),t=aC.
     for (let i = 0; i < act.length && i < MAXVOL; i++) if (i === 0 || act[i].px > 90 * pr) act[i].want = smoothstep(44, 80, act[i].px / pr);
     const mw = this.engine.layer('milkyway'), mwOn = mw?.ready && mw.enabled ? mw.fade * smoothstep(22, 45, this.mw.px / pr) : 0;
     q.begin();
-    const d = Math.max(f.d / KPC, 1), zoom = smoothstep(21.6, 22.1, f.logD) * (1 - 0.75 * smoothstep(22.7, 23.4, f.logD)), mag = farMag(f.logD), draw = (g) => {
+    const d = Math.max(f.d / KPC, 1), zoom = smoothstep(21.6, 22.1, f.logD) * (1 - 0.75 * smoothstep(22.7, 23.4, f.logD)), out = smoothstep(22.5, 23.0, f.logD), mag = farMag(f.logD), draw = (g) => {
       const v = this.#volume(g, f, cam); if (g === this.guest) { this.guestFade = v; return; }
       // 远观时把主要星系略放大（软下限），保证能认出旋涡形态；近处为真实大小
-      const min = Math.max(2.6, (g.floor ?? 0) * zoom) * pr, big = Math.hypot(mag, min / g.px), px = g.px * big, cue = clamp((d / g.D) * 2.2, 0.14, 1), boost = 1.15 + 1.5 * (1 - smoothstep(14, 70, px / pr));
-      q.add(g.x, g.y, g.z, g.R * big, g.n, g.cell, (1 - v) * g.gain * this.fade * boost * cue * (g === this.mw ? 1 - mwOn : 1), g.tint);
+      const min = Math.max(2.6, (g.floor ?? 0) * zoom, (g.far ?? 0) * out) * pr, big = Math.hypot(mag, min / g.px), px = g.px * big, cue = clamp((d / g.D) * 2.2, 0.14, 1), boost = 0.85 + 0.45 * (1 - smoothstep(14, 70, px / pr));
+      q.add(g.x, g.y, g.z, g.R * big, g.n, g.cell, (1 - v) * g.gain * this.fade * boost * (1 + 0.5 * out) * cue * (g === this.mw ? 1 - mwOn : 1), g.tint);
+      // 三大星系外加一层弥散的恒星晕
+      if (g.floor > 16 && px < 90 * pr) q.add(g.x, g.y, g.z, g.R * big * 3, g.n, 0, 0.16 * (1 - v) * this.fade * cue * zoom * (g === this.mw ? 1 - 0.6 * mwOn : 1), HALO);
     };
     for (const g of this.heroes) draw(g); draw(this.mw); if (this.guest) draw(this.guest); q.end();
   }
@@ -146,16 +162,17 @@ void main(){vec4 v=modelViewMatrix*vec4(position,1.);float D=length(v.xyz),t=aC.
   }
 
   targets() {
-    const out = [], near = (p, k) => (f) => { const c = f.cam; return Math.hypot(p[0] - c[0], p[1] - c[1], p[2] - c[2]) < k * Math.max(f.d, 0.25 * MPC); };
-    for (const { h } of this.heroes) {
+    const out = [], near = (p, k, m = 0.25) => (f) => { const c = f.cam; return Math.hypot(p[0] - c[0], p[1] - c[1], p[2] - c[2]) < k * Math.max(f.d, m * MPC); };
+    for (const { h, n } of this.heroes) {
       const pos = h.p.map((v) => v * KPC), lg = h.D < 1.3, R = h.R * KPC;
       out.push({ id: h.id, name: h.n, en: h.en || undefined, sub: h.sub, alias: [...h.al, h.sub, h.id], kind: 'galaxy', pos, radius: R, minD: R * 0.12, viewLogD: Math.log10(R * 3.1), priority: h.pr,
-        show: lg ? [h.D < 0.1 ? 20.9 : 21.4, h.D < 0.1 ? 22.7 : h.id === 'm31' ? 24.0 : 23.5] : [21.2, h.pr >= 60 ? 24.05 : h.pr >= 40 ? 23.8 : 23.55], visible: near(pos, lg ? 6 : 3.2), desc: h.desc, facts: h.facts, origin: 'observed' });
+        show: lg ? [h.D < 0.1 ? 20.9 : 21.4, h.D < 0.1 ? 22.7 : h.id === 'm31' ? 24.0 : 23.5] : [21.2, h.pr >= 60 ? 24.05 : h.pr >= 40 ? 23.8 : 23.55], visible: near(pos, lg ? 6 : 3.2), desc: h.desc, facts: h.facts, origin: 'observed',
+        approach: h.type === 'E' || h.type === 'Irr' ? undefined : () => face(n, pos, EDGE.has(h.id) ? 83 : 46) });
     }
     this.dw.forEach((d) => {
       const pos = d.p.map((v) => v * KPC), R = Math.max(d.rh * 2.2, 0.06) * KPC, main = d.mv < -13, mid = d.mv < -9.4;
       out.push({ id: `dw-${d.k}`, name: d.n, en: d.en, sub: main ? '矮星系' : undefined, alias: [d.en, d.k.replace(/_/g, ' ')], kind: 'galaxy', pos, radius: R, minD: R * 0.4, viewLogD: Math.log10(R * 4), priority: main ? 34 : mid ? 22 : 10,
-        show: [20.4, main ? 22.75 : mid ? 22.3 : 21.75], visible: near(pos, main ? 4 : 2.4), desc: d.desc,
+        show: [20.4, main ? 22.75 : mid ? 22.3 : 21.75], visible: near(pos, main ? 3.5 : 2.4, 0.05), desc: d.desc,
         facts: [['距离', `${d.d < 306 ? (d.d * 0.326156).toFixed(1) : Math.round(d.d * 0.326156)} 万光年`], ['绝对星等', `M_V = ${d.mv}`], ['半光半径', `${Math.round(d.rh * 3261.56)} 光年`], ['归属', d.h || '本星系群（孤立）']], origin: 'observed' });
     });
     return out;

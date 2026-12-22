@@ -74,12 +74,13 @@ export const HELIO_NOSE = (() => { const l = 255.7 * DEG, b = 5.1 * DEG; return 
 export const HELIO_R0 = 120;
 export function helioGeometry(r0, alpha, max) {
   const n = new THREE.Vector3(...HELIO_NOSE), g = new THREE.SphereGeometry(1, 96, 64), p = g.attributes.position, v = new THREE.Vector3();
-  for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).normalize(); const c = v.dot(n), r = Math.min(max, r0 * (2 / (1.0001 + c)) ** alpha); p.setXYZ(i, v.x * r, v.y * r, v.z * r); }
+  // alpha<0：卵形终端激波
+  for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).normalize(); const c = v.dot(n), r = alpha < 0 ? r0 * (1 - alpha * ((1 - c) / 2) ** 1.5) : Math.min(max, r0 * (2 / (1.0001 + c)) ** alpha); p.setXYZ(i, v.x * r, v.y * r, v.z * r); }
   g.computeVertexNormals(); return g;
 }
 
 /** 奥尔特云：内侧盘状（希尔斯云）→ 外侧球壳，纯理论示意 */
-export function oortGeometry(n = 14000) {
+export function oortGeometry(n = 40000) {
   const R = rng(7), P = new Float32Array(n * 3), S = new Float32Array(n);
   for (let i = 0; i < n; i++) {
     const u = R(), inner = R() < .42, r = inner ? 2500 * (20000 / 2500) ** u : 16000 * (100000 / 16000) ** (u ** 1.15), a = R() * 6.2831853;

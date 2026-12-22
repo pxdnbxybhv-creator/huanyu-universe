@@ -48,7 +48,7 @@ loading.then(async () => {
     const t = engine.targets.get(Q.get('target')) ?? home(), c = engine.cam;
     c.target = t; c.logD = num('logd', engine.defaultLogD(t)); if (Q.has('target')) Object.assign(c, t.approach?.(engine.jd)); c.yaw = num('yaw', c.yaw); c.pitch = num('pitch', c.pitch);
   }
-  for (const kv of (Q.get('opt') ?? '').split(',').filter(Boolean)) { const [l, k, v] = kv.split(/[.:]/); engine.setOption(l, k, v === '1' || v === 'true' ? true : v === '0' || v === 'false' ? false : isNaN(+v) ? v : +v); }
+  for (const kv of (Q.get('opt') ?? '').split(',').filter(Boolean)) { const [, l, k, v] = kv.match(/^([^.]+)\.([^:]+):(.*)$/) ?? []; engine.setOption(l, k, v === '1' || v === 'true' ? true : v === '0' || v === 'false' ? false : isNaN(+v) ? v : +v); }
   if (Q.has('sel')) engine.select(Q.get('sel'));
   try {
     const v = JSON.parse(sessionStorage.getItem(SAVE) ?? 'null');

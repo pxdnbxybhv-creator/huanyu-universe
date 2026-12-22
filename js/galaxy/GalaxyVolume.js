@@ -126,7 +126,8 @@ export function noise3D() {
   const sm = (t) => t * t * (3 - 2 * t), A = new Float32Array(N * N * N), B = new Float32Array(N * N * N);
   add(A, 4, 0.5); add(A, 8, 0.32); add(A, 16, 0.2); add(A, 24, 0.12);
   add(B, 4, 0.5, 1); add(B, 8, 0.32, 1); add(B, 16, 0.2, 1); add(B, 24, 0.1, 1);
-  for (let i = 0; i < A.length; i++) { d[i * 2] = clamp((A[i] * 0.62 + 0.5) * 255, 0, 255); d[i * 2 + 1] = clamp((B[i] * 0.5 + 0.38) * 255, 0, 255); }
+  // 两个通道都归一到 均值 0.5、标准差 0.17（R=团块 fbm，G=脊状 fbm）
+  [A, B].forEach((a, k) => { let m = 0, v = 0; for (const x of a) m += x; m /= a.length; for (const x of a) v += (x - m) ** 2; const q = 0.17 / Math.sqrt(v / a.length); for (let i = 0; i < a.length; i++) d[i * 2 + k] = clamp((0.5 + (a[i] - m) * q) * 255, 0, 255); });
   const t = NOI3 = new THREE.Data3DTexture(d, N, N, N); t.format = THREE.RGFormat; t.type = THREE.UnsignedByteType; t.unpackAlignment = 1;
   t.wrapS = t.wrapT = t.wrapR = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.needsUpdate = true;
   return t;
@@ -257,25 +258,25 @@ void main(){
  float ua=asinh((t0-tc)/D),ub=asinh((t1-tc)/D);
  float slant=max(inside,smoothstep(.75,.12,ady)); int N=int(mix(uSteps.x,uSteps.y,slant)+.5); float fn=float(N);
  float j=(ign(gl_FragCoord.xy)-.5)*mix(.35,.9,slant);
- float dim=pow(clamp(ady*1.25+.035,0.,1.),.42);vec3 T=vec3(1),C=vec3(0); float ta=t0,tpu=mapN/(2.*ext); vec3 Fa;for(int k=0;k<3;k++)Fa[k]=F(ta*il[k]+sm[k],cc[k],bPow[k]);
+ float dim=pow(clamp(ady*1.25+.035,0.,1.),.42),dimO=pow(clamp(ady*1.25+.035,0.,1.),.24);vec3 T=vec3(1),C=vec3(0); float ta=t0,tpu=mapN/(2.*ext); vec3 Fa;for(int k=0;k<3;k++)Fa[k]=F(ta*il[k]+sm[k],cc[k],bPow[k]);
  for(int i=1;i<=96;i++){ if(i>N)break;
   float u=mix(ua,ub,i==N?1.:(float(i)+j)/fn),tb=i==N?t1:clamp(tc+D*sinh(u),ta,t1),dt=tb-ta,tm=.5*(ta+tb);
   vec3 p=ro+rd*tm; float r=length(p.xz); vec3 Fb,em=vec3(0);
   for(int k=0;k<3;k++){Fb[k]=F(tb*il[k]+sm[k],cc[k],bPow[k]);em+=bCol[k]*max(Fb[k]-Fa[k],0.)*nm[k];} em*=lim;
   float ya=ro.y+rd.y*ta,yb=ro.y+rd.y*tb,ym=min(abs(ya),abs(yb));if(ya*yb<0.)ym=0.;
   vec3 tau=vec3(0);
-  if(r<ext&&ym<H.x*7.){
+  if(r<ext&&ym<H.x*9.){
    float lod=log2(max(tm*uPix,dt*length(rd.xz)*.30)*tpu);
    vec4 m=textureLod(map,p.xz/(2.*ext)+.5,max(lod,0.));m*=m;
    float fd=max(dt*.5,tm*uPix);
    vec2 n=textureLod(noi,p*vec3(5.,9.,5.),log2(fd*5.*48.)).rg;
    vec2 n2=textureLod(noi,p*uDet.x,log2(fd*uDet.x*48.)).rg,n3=textureLod(noi,p.zxy*uDet.y,log2(fd*uDet.y*48.)).rg;
-   float hf=textureLod(noi,p.zyx*uDet.y*2.17+.31,log2(fd*uDet.y*2.17*48.)).g-.38;
-   float det=(n.y-.38)*1.7+(n2.y-.38)*uDet.z*2.6+(n3.y-.38)*max(uDet.w,.35)*2.4+hf*1.3, soft=(n2.x-.5)*uDet.z+(n3.x-.5)*uDet.w;
+   float hf=textureLod(noi,p.zyx*uDet.y*2.17+.31,log2(fd*uDet.y*2.17*48.)).g-.5;
+   float det=(n.y-.5)*1.7+(n2.y-.5)*uDet.z*2.6+(n3.y-.5)*max(uDet.w,.35)*2.4+hf*1.3, soft=(n2.x-.5)*uDet.z+(n3.x-.5)*uDet.w;
    float yo=(n.x-.5)*H.w*2.6+(n2.x-.5)*uDet.z*H.w*1.6;                      // 尘埃层的起伏与“烟囱”
    float hd=H.w*(1.+.6*r),ho=H.x*(1.+.5*r),hy=H.y*(1.+.8*r);
    float cD=colm(ya+yo,yb+yo,rd.y,dt,hd),cO=colm(ya,yb,rd.y,dt,ho),cY=colm(ya+yo*.4,yb+yo*.4,rd.y,dt,hy),cH=colm(ya,yb,rd.y,dt,H.z);
-   float rq=max(r-.02,0.);cO*=dim;cY*=dim;cH*=dim;
+   float rq=max(r-.02,0.);cO=(cO*.84+colm(ya,yb,rd.y,dt,ho*2.8)*.16)*dimO;cY*=dim;cH*=dim;
    em+=mix(cOldIn,cOldOut,smoothstep(.12,.95,r))*(L.x*4.5*m.g*exp(-rq/RL.x)*cO);
    em+=cYoung*(L.y*2.8*m.r*exp(-rq/RL.y)*cY*max(1.+soft*1.6,.1))+cHii*(L.z*1.7*m.a*exp(-rq/(RL.y*1.3))*cH*max(1.+soft*2.,.1));
    tau=vec3(.62,.95,1.42)*(L.w*2.8*m.b*exp(-rq/RL.z)*cD*(det>0.?1.+det*1.35+det*det*1.1:max(1.+det*1.25,.05)));
@@ -391,7 +392,7 @@ export class GalaxyVolume {
       if (i && i % chunk === 0) yield i;
       const u = R(); let x, y, z, c, m = Math.min(1, -Math.log(1 - R() * 0.9999) * 0.125), a = 0;
       if (u < bf) { // 晕与球状星团
-        const a0 = p.elliptical ? p.core.a * 2 : 0.09, k = a0 * Math.tan(Math.min(R(), 0.93) * 1.5) , ct = R() * 2 - 1, ph = R() * 6.283, st = Math.sqrt(1 - ct * ct);
+        const a0 = p.elliptical ? p.core.a * 2 : 0.09, k = a0 * Math.tan(R() * 1.478) , ct = R() * 2 - 1, ph = R() * 6.283, st = Math.sqrt(1 - ct * ct);
         x = k * st * Math.cos(ph); z = k * st * Math.sin(ph) * (p.elliptical ? p.bulge.flat[2] : 1); y = k * ct * (p.elliptical ? p.bulge.flat[1] : 0.8); c = T[(R() * 3) | 0]; m *= 0.75;
       } else {
         const t = u < bf + hf ? 2 : u < bf + hf + yf ? 1 : 0, j = pick(cdf[t]);
@@ -415,7 +416,7 @@ export class GalaxyVolume {
   /** 局部坐标（以 R 为单位）→ 相对星系中心的世界方向向量（场景单位） */
   localToWorld(x, y, z, out = new THREE.Vector3()) { return out.set(x, y, z).applyMatrix3(this.fromLocal).multiplyScalar(this.p.R); }
 
-  /** center：星系中心相对相机的位置（THREE.Vector3，场景单位） */
+  /** center：星系中心相对相机的位置（THREE.Vector3，场景单位）。相机焦点不在星系中心时，可先设 g.viewDist=视距（场景单位）让点与细节按近景曝光 */
   update(f, cam3, center, fade = 1) {
     const p = this.p, u = this.u; this.center.copy(center); this.fade = fade;
     this.object.visible = fade > 0.002; if (!this.object.visible) return;
@@ -438,8 +439,9 @@ export class GalaxyVolume {
       const px = this.pixelRadius(f); c.bright.value = p.pointGain * clamp(px / 900, 0.15, 1.0);
       this.pts.geometry.setDrawRange(0, Math.floor(p.points * f.quality.points * clamp(px / 260, 0.15, 1)));
     }
+    const vd = Math.min((this.viewDist ?? D) / p.R, D / p.R + 1); if (this.pts) this.pu.bright.value *= clamp(vd / 0.9, 0.02, 1) ** 1.7;
     // 细节噪声：随离盘面的距离换倍频，近看始终有细节
-    const dd = Math.max(0.004, Math.min(D / p.R, 1)) * 1.0, lv = Math.log2(3.2 / Math.min(dd, 0.6)), k0 = Math.floor(lv), t = lv - k0; u.uDet.value.set(2 ** (k0 + 1), 2 ** (k0 + 2), 0.75 * (1 - t) + 0.25, 0.75 * t);
+    const dd = clamp(vd, 0.004, 1), lv = Math.log2(3.2 / Math.min(dd, 0.6)), k0 = Math.floor(lv), t = lv - k0; u.uDet.value.set(2 ** (k0 + 1), 2 ** (k0 + 2), 0.75 * (1 - t) + 0.25, 0.75 * t);
     u.inside.value = smoothstep(0.9, 0.55, Math.hypot(this.cam.x, this.cam.z)) * smoothstep(0.12, 0.03, Math.abs(this.cam.y));
   }
 

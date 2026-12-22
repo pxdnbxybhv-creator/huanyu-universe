@@ -66,7 +66,7 @@ class App {
   visit(t) { this.closePanel(); if (this.immersive) this.setImmersive(false); this.userAction(); this.engine.select(t); this.nav.fly(t); }
   spinTo(v) { this.spinGoal = reducedMotion() ? 0 : v; }
   setSpin(v) { this.spin = v; this.spinTo(v ? 0.03 : 0); }
-  setTouring(on) { this.touring = on; flag(document.body, 'touring', on); this.avoidSoon(); if (on) { this.closePanel(); this.closeHints(); this.engine.select(null); if (this.time.on) this.time.setEvolve(false); } else this.spinTo(this.spin ? 0.03 : 0); }
+  setTouring(on) { this.touring = on; flag(document.body, 'touring', on); this.engine.labels.max = on ? 9 : 30; this.avoidSoon(); if (on) { this.closePanel(); this.closeHints(); this.engine.select(null); if (this.time.on) this.time.setEvolve(false); } else this.spinTo(this.spin ? 0.03 : 0); }
 
   openPanel(name) {
     const V = { catalog: ['目录', this.catalog], settings: ['设置', this.settings], sources: ['数据来源与说明', { el: this.src ??= sourcesPage() }] }[name]; if (!V) return;

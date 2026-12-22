@@ -47,6 +47,7 @@ export class TimeBar {
   setEvolve(on) {
     this.on = on; this.e.setOption('cosmicweb', 'evolve', on); this.start.hidden = on; this.panel.hidden = !on; this.playing = on;
     if (on) this.age(+this.oa.min); else this.age(+this.oa.max, true); if (on) this.info();
+    if (on && !this.app.touring) this.e.zoomTo(this.e.aspect < 1 ? 25.3 : 25.14, { duration: 1.8 });   // 让模拟球恰好占满画面
   }
   /** 依附于“演化”的附加开关（如“显示空间膨胀”） */
   extras(list) {

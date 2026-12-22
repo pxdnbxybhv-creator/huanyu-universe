@@ -22,11 +22,11 @@ export function armRadius(arm, beta) {
   return null;
 }
 export const mwParams = (o = {}) => ({
-  type: 'SBb', R: MW.R, normal: [0, 1, 0], xAxis: [1, 0, 0], seed: 12, mapSize: 2048, ext: 1.3, points: 900000, pointGain: 0.42,
+  type: 'SBb', R: MW.R, normal: [0, 1, 0], xAxis: [1, 0, 0], seed: 12, mapSize: 2048, ext: 1.3, points: 900000, pointGain: 0.36,
   bar: { len: 4.6 / MW.R, width: 1.15 / MW.R, angle: MW.barAngle, L: 1.1 },
   bulge: { L: 2.0, a: 0.062, flat: [1.45, 0.72, 0.85] }, core: { L: 3.0, a: 0.008 },
-  arms: { n: 0, pitch: 12 }, young: { L: 0.85, h: 0.42, floc: 0.30, hole: 0.17 }, disc: { L: 0.36, h: 0.29, hz: 0.019 }, hii: { L: 0.9 },
-  dust: { tau: 2.8, h: 0.62, hz: 0.0065, lanes: 1, fil: 0.8, hole: 0.12 },
+  arms: { n: 0, pitch: 12 }, young: { L: 0.95, h: 0.42, floc: 0.30, hole: 0.17 }, disc: { L: 0.31, h: 0.29, hz: 0.019 }, hii: { L: 0.9 },
+  dust: { tau: 3.6, h: 0.62, hz: 0.0065, lanes: 1, fil: 0.8, hole: 0.12 },
   armTable: ARMS.map((a) => ({ width: a.width / MW.R, strength: a.strength, nodes: [...a.nodes].reverse().map(([b, r]) => [(b + 180) * D, r / MW.R]) })),
   ...o,
 });

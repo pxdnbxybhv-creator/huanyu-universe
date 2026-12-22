@@ -37,7 +37,7 @@ export const NEBULAE = N.map(([id, name, en, sub, alias, type, ra, dec, d, r, se
 
 // 类型参数：c1 核心、c2 主体、c3 外缘；s=(壳层, 丝状, 尘埃, 中心空腔)；k=(亮度, 团块度, 湍动, 蓝色连续谱)
 const P = {
-  hii: { c1: [0.80, 1.0, 1.05], c2: [1.0, 0.40, 0.42], c3: [0.75, 0.13, 0.15], s: [0.0, 0.45, 1.0, 0.18], k: [1.0, 1.0, 1.0, 0.0], f: [1, 1, 1] },
+  hii: { c1: [0.42, 0.92, 0.90], c2: [1.0, 0.36, 0.36], c3: [0.78, 0.12, 0.13], s: [0.0, 0.60, 1.35, 0.20], k: [1.0, 1.0, 1.0, 0.0], f: [1, 1, 1] },
   trif: { c1: [1.0, 0.75, 0.8], c2: [1.0, 0.30, 0.36], c3: [0.22, 0.38, 0.85], s: [0.0, 0.3, 1.5, 0.10], k: [1.0, 0.9, 0.8, 0.35], f: [1, 1, 1] },
   ring: { c1: [0.45, 0.80, 0.85], c2: [1.0, 0.32, 0.36], c3: [0.70, 0.12, 0.15], s: [0.75, 0.5, 0.9, 0.45], k: [1.1, 1.0, 0.9, 0.0], f: [1, 1, 0.9] },
   dark: { c1: [1.0, 0.35, 0.32], c2: [0.85, 0.22, 0.22], c3: [0.35, 0.10, 0.12], s: [0.0, 0.2, 4.2, 0.0], k: [0.8, 0.5, 1.2, 0.05], f: [1, 1, 1] },
@@ -62,25 +62,26 @@ export function nebulaMaterial(type, seed) {
 uniform vec2 tanF;uniform mat3 rot;uniform vec3 ro,c1,c2,c3,inv;uniform vec4 s,k;uniform sampler3D noi;uniform float seed,steps,fade,pix;
 float ign(vec2 p){return fract(52.9829189*fract(dot(p,vec2(.06711056,.00583715))));}
 vec4 den(vec3 p,float lod){vec3 pe=p*inv;vec2 a=textureLod(noi,p*.36+seed,0.).rg;vec3 w=(vec3(a.x,textureLod(noi,p.yzx*.41+seed+.3,0.).r,a.y)-.5)*k.z;
-  vec2 e=textureLod(noi,(p+w*.32)*.92+seed*3.,max(lod-1.7,0.)).rg;vec2 g=textureLod(noi,(p+w*.42)*2.6+seed*7.,lod).rg;vec2 h=textureLod(noi,(p+w*.42).zxy*6.7+seed*5.,lod+1.36).rg;
+  vec2 e=textureLod(noi,(p+w*.32)*.92+seed*3.,max(lod-1.7,0.)).rg;vec2 g=textureLod(noi,(p+w*.42)*2.6+seed*7.,lod).rg;vec2 h=textureLod(noi,(p+w*.42).zxy*6.7+seed*5.,lod+1.36).rg;h=mix(h,textureLod(noi,(p+w*.42).yzx*17.+seed*11.,lod+2.7).rg,.38);
   float r=length(pe+w*.30)+(a.x-.5)*.5*k.z;
   float env=mix(smoothstep(1.10,.30,r),exp(-(r-.74)*(r-.74)*44.),s.x);
   float cav=s.w>.01?mix(.10,1.,smoothstep(s.w*.45,s.w*1.1,r)):1.;
-  float cl=clamp((e.x-.5)*2.3+(g.x-.5)*1.35+(h.x-.5)*.8+.36,0.,1.),fil=pow(clamp((e.y-.38)*1.1+(g.y-.38)*.8+(h.y-.38)*.55+.50,0.,1.),4.);
+  float cl=clamp((e.x-.5)*2.3+(g.x-.5)*1.6+(h.x-.5)*1.5+.36,0.,1.),fil=pow(clamp((e.y-.5)*1.15+(g.y-.5)*1.0+(h.y-.5)*1.05+.55,0.,1.),4.);
   float d=env*cav*(mix(1.,cl*cl*3.2,min(k.y,1.))*(1.-min(s.y,1.)*.72)+fil*s.y*2.4);
-  float du=s.z*mix(env,smoothstep(1.2,.6,r),.4)*pow(clamp((e.y-.38)*1.5+(g.x-.5)*.9+(h.y-.38)*.7+.10+.22*smoothstep(.1,.8,r),0.,1.),2.)*smoothstep(.06,.40,r)*9.;
+  float du=s.z*mix(env,smoothstep(1.2,.6,r),.4)*pow(clamp((e.y-.5)*1.5+(g.x-.5)*1.1+(h.y-.5)*1.2+.20+.22*smoothstep(.1,.8,r),0.,1.),2.)*smoothstep(.06,.40,r)*9.;
   return vec4(d,du,r+(g.x-.5)*.35,e.x);}
 float dustLite(vec3 p,float lod){vec2 e=textureLod(noi,p*.92+seed*3.,max(lod-1.7,0.)).rg;float r=length(p*inv);   // 简化版，只采 2 次
-  vec2 g=textureLod(noi,p*2.6+seed*7.,lod).rg;float d=clamp((e.y-.38)*1.5+(g.x-.5)*.9+.10+.22*smoothstep(.1,.8,r),0.,1.);return s.z*smoothstep(1.2,.5,r)*d*d*smoothstep(.06,.40,r)*9.;}
+  vec2 g=textureLod(noi,p*2.6+seed*7.,lod).rg;float d=clamp((e.y-.5)*1.5+(g.x-.5)*1.1+.20+.22*smoothstep(.1,.8,r),0.,1.);return s.z*smoothstep(1.2,.5,r)*d*d*smoothstep(.06,.40,r)*9.;}
 void main(){vec3 rd=normalize(rot*vec3(ndc*tanF,-1.));const float RS=1.35;float b=dot(ro,rd),q=b*b-dot(ro,ro)+RS*RS;if(q<=0.)discard;q=sqrt(q);
  float t0=max(-b-q,0.),t1=-b+q;if(t1<=0.)discard;int n=int(steps);float dt=(t1-t0)/steps,t=t0+dt*ign(gl_FragCoord.xy);
  float T=1.;vec3 C=vec3(0);float lod=max(0.,log2(max(pix*max(length(ro)-1.,.1),dt*.10)*48.*2.6));
  for(int i=0;i<60;i++){if(i>=n)break;vec3 p=ro+rd*t;t+=dt;float l=length(p);if(l>1.34)continue;vec4 v=den(p,lod);
   float s1=dustLite(p-p/max(l,.05)*.10,lod+.5);                                   // 朝中心热星一侧的遮挡 → 受光面更亮
-  float lit=exp(-s1*.10)*(1.+1.3*clamp((v.y-s1)*.22,0.,1.));float ex=1./(.22+l*l*3.2);
+  float lit=exp(-s1*.10)*(1.+1.3*clamp((v.y-s1)*.22,0.,1.));float ex=1./(.44+l*l*2.4);
   vec3 col=mix(c1,c2,smoothstep(.08,.55,v.z));col=mix(col,c3,smoothstep(.50,1.0,v.z));
   vec3 em=col*v.x*ex*lit+c1*k.w*exp(-l*l*5.)*(.35+v.w)*1.3;float A=exp(-v.y*dt);
-  C+=T*em*dt*k.x*.52*vec3(1.);T*=A;}
+  C+=T*em*dt*k.x*.80;T*=A;}
+ float mx=max(C.r,max(C.g,C.b));C*=1.25/(1.25+mx*.85);                                // 按最亮通道压缩：核心不泛白，留住颜色与丝缕
  float gl=exp(-max(length(ro-rd*b),0.)*3.2)*.03*k.x;C+=c2*gl*smoothstep(1.35,.6,length(ro-rd*b));
  o=vec4(C*fade,mix(1.,T,fade));}`,
   });

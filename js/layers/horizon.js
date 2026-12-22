@@ -26,16 +26,16 @@ void main(){
   float b=dot(uCam,d),cc=dot(uCam,uCam);vec3 pc=uCam-b*d;float imp=length(pc);  // imp：视线到我们的最近距离
   float aa=max(-b,.5)*uPix;                                                      // 一个像素对应的 Gpc
   bool inside=cc<${(R_LS * R_LS).toFixed(4)};vec3 o=vec3(0.);
-  float q2=${(R_LS * R_LS).toFixed(4)}-imp*imp;
-  if(q2>0.){
-    float s=sqrt(q2),mu=min(s/${R_LS.toFixed(2)},1.);      // 夹住舍入误差：负底数的 pow 在 Metal 上是 NaN
+  float q2=${(R_LS * R_LS).toFixed(4)}-imp*imp,cov=inside?1.:clamp((${R_LS.toFixed(2)}-imp)/(aa*1.4)+.5,0.,1.);   // 轮廓处按像素覆盖率平滑
+  if(cov>0.){
+    float s=sqrt(max(q2,0.)),mu=min(s/${R_LS.toFixed(2)},1.);      // 夹住舍入误差：负底数的 pow 在 Metal 上是 NaN
     // 远侧
     float t=-b+s;
     if(t>0.){
       vec3 n=(uCam+d*t)/${R_LS.toFixed(2)};float g=cmb(n,t*uPix/${R_LS.toFixed(2)}/max(mu,.2));
       vec3 c=pal((g-.5)*1.05+.5);
       float w=1.-mu,rim=w*w*w;
-      c*=mix(min(abs(g-.5)*4.2,1.3),1.,w*w);o+=c*(inside?uIn*1.8:(.014+.10*rim)*uCmb);
+      c*=mix(min(abs(g-.5)*4.2,1.3),1.,w*w);o+=c*(inside?uIn*1.8:(.014+.10*rim)*uCmb)*cov;
     }
     t=-b-s;
     if(!inside&&t>0.){
@@ -44,15 +44,15 @@ void main(){
       // 薄壳：越靠近边缘视线穿过的壳层越长，因此中央通透、边缘增亮
       float w=1.-mu,w2=w*w,rim=.022+.115*w2+.62*w2*w2*w;
       c*=mix(min(abs(g-.5)*4.2,1.3),1.,min(w*1.7,1.));                                     // 中央只显出起伏，平均色透明，保持通透
-      o+=c*rim*uCmb;
-      o+=vec3(.95,.42,.16)*w2*w2*w2*w2*w*.8*uCmb;                                   // 余晖
+      o+=c*rim*uCmb*cov;
+      o+=vec3(.95,.42,.16)*w2*w2*w2*w2*w*.8*uCmb*cov;                                   // 余晖
     }
   }
   if(!inside&&b<0.){
     // 粒子视界（465 亿光年）：最后散射面之外极薄的一层
     float e=(imp-${R_H.toFixed(2)})/max(aa*.9,.012);
     o+=vec3(.42,.56,.86)*exp(-e*e)*.30*uCmb;
-    float h=max(imp-${R_LS.toFixed(2)},0.);if(q2<=0.)o+=vec3(.55,.26,.12)*exp(-h*3.2)*.10*uCmb;
+    float h=max(imp-${R_LS.toFixed(2)},0.);o+=vec3(.55,.26,.12)*exp(-h*3.2)*.10*uCmb*(1.-cov);
   }
   // 宇宙黎明：约 1.8–5 亿年间第一代恒星点亮的薄雾层（z≈9–17，9.6–11.1 Gpc）
   if(uDawn>0.){
