@@ -1,0 +1,88 @@
+寰宇 Huanyu Universe
+版权所有 © 2026 落鸿（GitHub: pxdnbxybhv-creator）。保留所有权利。
+Copyright © 2026 落鸿 (GitHub: pxdnbxybhv-creator). All rights reserved.
+
+本声明适用于作者自己创作的部分；第 3 节列出的第三方内容按各自的许可证授权。
+This notice covers the author's own work. The third-party content listed in
+section 3 remains under its own licences.
+
+
+中文
+
+1. 你可以做的事
+   - 通过作者提供的网址免费观看和使用本作品；
+   - 分享这些网址，以及自己使用时的截图和录像；
+   - 在 GitHub 上浏览本仓库的代码，以及按 GitHub 服务条款在站内 fork。
+
+2. 未经作者事先书面同意，不得对作者自己创作的部分（代码、界面设计、文字介绍，以及自行计算或绘制的数据与图像）做以下的事
+   - 复制、修改、改编，或制作衍生作品；
+   - 在作者提供的网址之外重新发布、部署、镜像、打包或分发；
+   - 用于任何商业用途，包括但不限于售卖、收费使用、植入广告、引流变现，
+     或作为付费产品、课程、服务的一部分；
+   - 删除或改动作者署名与版权说明，或声称本项目是自己的作品。
+
+3. 第三方内容
+   以下内容不属于作者，仍按各自的许可证授权，第 2 节的限制不适用于它们：
+   - three.js：MIT，见 vendor/three.LICENSE；
+   - 恒星数据 data/stars.bin、data/stars_meta.json：衍生自 HYG Database 与
+     Stellarium 星座连线，按 CC BY-SA 4.0 提供；
+   - data/localgroup_heroes.json 中源自 OpenNGC 的数值：CC BY-SA 4.0；
+   - Solar System Scope 的行星贴图及其处理版本（textures/solar/ 中的部分文件）：
+     CC BY 4.0；
+   - Local Volume Database：CC0 1.0；
+   - NASA、JPL、USGS、NOAA、ESA/Planck、SDSS、2MRS、NED、VizieR 等机构与文献的
+     数据和影像：按各自的使用条款与致谢要求。
+   逐项出处、许可和处理方法见 docs/SOURCES.*.md。
+
+4. 申请授权
+   想使用、改编或合作，请先在本仓库提交 Issue 联系作者：
+   https://github.com/pxdnbxybhv-creator/huanyu-universe/issues
+
+5. 免责
+   本项目按现状提供，不附带任何明示或默示的担保。在法律允许的范围内，
+   作者不对因使用本项目而产生的损失承担责任。
+
+
+English
+
+1. You may
+   - view and use this work for free at the addresses provided by the author;
+   - share those addresses, and screenshots or recordings of your own use;
+   - read the code in this repository on GitHub, and fork it within GitHub as
+     GitHub's Terms of Service allow.
+
+2. Without the author's prior written permission, you may not do the following
+   with the author's own work (code, interface design, written descriptions, and self-computed data and images)
+   - copy, modify or adapt it, or make derivative works from it;
+   - republish, deploy, mirror, package or distribute it anywhere other than
+     the addresses provided by the author;
+   - use it for any commercial purpose, including selling it, charging for
+     access, adding advertising, or including it in a paid product, course or
+     service;
+   - remove or alter the author credit or copyright notices, or present this
+     project as your own work.
+
+3. Third-party content
+   The following does not belong to the author. It remains under its own
+   licences and is not restricted by section 2:
+   - three.js: MIT, see vendor/three.LICENSE;
+   - star data in data/stars.bin and data/stars_meta.json: derived from the HYG
+     Database and Stellarium constellation lines, provided under CC BY-SA 4.0;
+   - values from OpenNGC in data/localgroup_heroes.json: CC BY-SA 4.0;
+   - planet textures from Solar System Scope and their processed versions (some
+     of the files in textures/solar/): CC BY 4.0;
+   - Local Volume Database: CC0 1.0;
+   - data and imagery from NASA, JPL, USGS, NOAA, ESA/Planck, SDSS, 2MRS, NED,
+     VizieR and the cited papers: under their own terms of use and
+     acknowledgement requirements.
+   Sources, licences and processing are listed item by item in
+   docs/SOURCES.*.md.
+
+4. Permission
+   To use, adapt or collaborate on this project, please open an issue first:
+   https://github.com/pxdnbxybhv-creator/huanyu-universe/issues
+
+5. No warranty
+   This project is provided "as is", without warranty of any kind, express or
+   implied. To the extent permitted by law, the author is not liable for any
+   loss arising from its use.

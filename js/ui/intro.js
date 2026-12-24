@@ -14,7 +14,8 @@ export class Intro {
     this.el.append(h('div.box', null, h('h1', { 'aria-label': '寰宇' }, h('span', null, '寰'), h('span', null, '宇')), h('p.tag', null, '从地球，到可观测宇宙的边缘'),
       h('div.gauge', { 'aria-hidden': 'true' }, h('div.tk', null, ticks), h('span', null, '10', h('sup', null, '7'), ' 米'), h('span', null, '10', h('sup', null, '27'), ' 米')),
       this.msg = h('p.msg', { role: 'status' }, '正在载入'),
-      this.acts = h('div.acts', null, h('button.act', { onclick: () => this.enter('tour') }, '开始导览'), h('button.act.ghost', { onclick: () => this.enter('free') }, '自由探索'))));
+      this.acts = h('div.acts', null, h('button.act', { onclick: () => this.enter('tour') }, '开始导览'), h('button.act.ghost', { onclick: () => this.enter('free') }, '自由探索')),
+      h('p.credit', null, '完全免费 · 作者：落鸿 · 保留所有权利')));
     this.fail = h('div.fail', { hidden: true, role: 'alert' }, this.failText = h('span'), h('button.txt', { onclick: () => this.retry() }, '重试')); app.root.append(this.fail);
     this.e.gestures.enabled = false; for (const b of this.acts.children) b.disabled = true;
     const only = new URLSearchParams(location.search).get('only'); this.names = only ? only.split(',').filter(Boolean) : Object.keys(LAYER_NAME);

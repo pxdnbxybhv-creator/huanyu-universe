@@ -240,6 +240,7 @@ input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;bac
 .acts{display:flex;justify-content:center;gap:14px;margin-top:14px;opacity:0;transform:translateY(8px);transition:opacity .8s .2s,transform .8s .2s var(--out)}
 #intro.ready .acts{opacity:1;transform:none}
 .acts .act{min-width:136px;min-height:50px;font-size:16px}
+#intro .credit{font-size:12.5px;color:var(--ink2);margin-top:22px;letter-spacing:.04em;text-shadow:0 0 3px #000,0 0 9px rgba(0,0,0,.9)}
 .intro .scrim,.intro #left,.intro #bottom,.intro #ruler,.intro #menu,.intro #reticle,.intro #labels{opacity:0;pointer-events:none}
 
 /* —— 状态 —— */
@@ -293,7 +294,7 @@ input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;bac
   #ruler{top:calc(54px + var(--st));bottom:calc(14px + var(--sb))}
   #card .desc{line-height:1.6}#card .head{padding:9px 50px 6px 14px}#card h2{font-size:19px}#card .foot{padding:6px 14px 8px}
   .cap{min-height:0}.cap h2{font-size:22px}.cap p{font-size:15px;line-height:1.6;margin-top:2px}.ctl{margin-top:2px}#tour{padding-bottom:calc(6px + var(--sb))}
-  #intro .box{transform:none}#intro h1{font-size:56px}.gauge{margin-top:16px}#intro .tag{margin-top:4px;font-size:15px}#intro .msg{margin-top:8px;min-height:1.6em}.acts{margin-top:8px}
+  #intro .box{transform:none}#intro h1{font-size:56px}.gauge{margin-top:16px}#intro .tag{margin-top:4px;font-size:15px}#intro .msg{margin-top:8px;min-height:1.6em}.acts{margin-top:8px}#intro .credit{margin-top:10px}
   #hints .box{grid-template-columns:repeat(6,1fr);max-width:none;gap:18px}
 }
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{transition-duration:.01s!important;transition-delay:0s!important;animation:none!important}}

@@ -56,5 +56,6 @@ export function sourcesPage() {
   const S = SOURCES;
   return h('div.sources', null, h('p.lead', null, S.lead), S.origins.map(([o, s]) => h('div.or', null, originMark(o), h('p', null, s))),
     h('h3', null, '数据从哪里来'), h('dl', null, S.list.map(([k, v]) => h('div', null, h('dt', null, k), h('dd', null, v)))),
-    h('h3', null, '看的时候请记得'), S.notes.map((n) => h('p.n', null, n)));
+    h('h3', null, '看的时候请记得'), S.notes.map((n) => h('p.n', null, n)),
+    h('h3', null, '版权'), h('p.n', null, S.rights));
 }

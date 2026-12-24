@@ -88,10 +88,16 @@ node tools/shot.mjs out.png "target=saturn&logd=8.8" 1210x834
 node tools/make_offline_list.mjs
 ```
 
-如果要部署到你自己的仓库：推送后打开 Settings → Pages，Source 选 “Deploy from a branch”，选默认分支和 `/ (root)`，保存，然后访问 `https://<用户名>.github.io/<仓库名>/`。
+如果要部署到你自己的仓库（需先取得作者同意，见“版权与许可”）：推送后打开 Settings → Pages，Source 选 “Deploy from a branch”，选默认分支和 `/ (root)`，保存，然后访问 `https://<用户名>.github.io/<仓库名>/`。
 
 所有路径都是相对的，放在任何子目录下都能运行。联网的用户下次打开就会得到新版本。如需强制清空所有人的离线缓存，把 `sw.js` 里的 `VERSION` 加一。
 
-## 许可
+## 版权与许可
 
-three.js 使用 MIT 许可（`vendor/three.LICENSE`）。各数据与贴图遵循其原始许可，见 `docs/SOURCES.*.md`。
+© 2026 落鸿。作者自己创作的部分（代码、界面设计、文字介绍、自行计算或绘制的数据与图像）**保留所有权利**，完整说明见 [LICENSE](LICENSE)。
+
+- 欢迎免费观看、分享网址，也欢迎浏览代码。
+- 未经作者书面同意，不得复制、修改、重新发布或用于任何商业用途。想改编或使用，请先在本仓库提 Issue 联系作者。
+- 第三方内容不受上述限制：three.js 使用 MIT 许可（`vendor/three.LICENSE`），各数据与贴图遵循其原始许可，其中恒星数据等按 CC BY-SA 4.0 提供，逐项说明见 `docs/SOURCES.*.md`。
+
+The author's own work is all rights reserved. Third-party data and textures remain under their original licences.
