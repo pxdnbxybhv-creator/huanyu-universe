@@ -31,13 +31,14 @@
   所以晕内部的轨道运动只是近似。早期额外加不足一个晶格的随机抖动，去除初始晶格的规则纹理。
 
 ## 2. 宇宙微波背景：`textures/cmb.jpg`
-- 来源：Planck 2018 (PR3) SMICA-noSZ 全天温度图 `COM_CMB_IQU-smica-nosz_2048_R3.00_full.fits`（384 MB），
+- 来源：Planck 2018 (PR3) SMICA-noSZ 全天温度图 `COM_CMB_IQU-smica-nosz_2048_R3.00_full.fits`（402661440 字节，约 384 MiB；第一个字段 I_STOKES，K_CMB，NSIDE=2048，SMICA），
   经 NASA/IPAC IRSA 下载：https://irsa.ipac.caltech.edu/data/Planck/release_3/all-sky-maps/maps/component-maps/cmb/ ，取用日期 2026-12-22。
+- 当前仓库保留的 `textures/cmb.jpg` SHA-256 为 `8918b9f18dbfec5fe49b68762fb0b4f621c0a7bdc387032429a4dc246f3b7f82`。
 - 署名：ESA and the Planck Collaboration（Planck Collaboration 2018, results IV）。ESA/Planck 数据可自由使用，需注明来源。
 - 处理（`tools/data_cmb.py`）：去单极/偶极，平滑到 11′，等距柱状投影 4096×2048，灰度 128±127 = ±300 μK，着色在着色器里完成（仿 Planck 官方色标、降低饱和度）。
   图中原本被平滑填补的银道面与强源处（加权约 2.6% 天区）补上同功率谱的随机小尺度起伏，仅为观感；残余点源限幅。
 - 方向检验：冷斑 (l≈209°, b≈−57°) 处 5° 平滑温度为 −120 μK（全天 rms 43 μK）；着色器中 l=atan2(−Z, X)，b=asin(Y)。
-- 备用：WMAP 9 年 ILC（NASA/LAMBDA），脚本在找不到 Planck 文件时自动改用。
+- Planck 生成默认要求原始长文件名或 `smica_nosz.fits`，缺失/不完整时停止，绝不以 WMAP 代替。若需要 WMAP 9 年 ILC（NASA/LAMBDA）对照图，使用 `--wmap` 参数在输入下载目录另行输出 `cmb_wmap.jpg`（不会进入网站素材或离线清单）。WMAP ILC 温度图的角分辨率约 1°（[NASA/LAMBDA](https://lambda.gsfc.nasa.gov/product/wmap/dr5/ilc_map_info.html)），仅直接重投影，不应用 Planck 特有随机填补或高频恢复。
 
 ## 3. 距离与时代
 - 红移、共动距离、回溯时间、宇宙年龄均由 `js/core/frames.js` 计算（平直 ΛCDM，Planck 2018）。

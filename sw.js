@@ -31,7 +31,7 @@ self.addEventListener('message', (e) => {
 
 self.addEventListener('fetch', (e) => {
   const q = e.request;
-  if (q.method !== 'GET' || !q.url.startsWith(self.registration.scope) || q.headers.has('range')) return;
+  if (q.method !== 'GET' || !q.url.startsWith(self.registration.scope) || q.headers.has('range') || q.headers.get('x-huanyu-offline') === '1') return;
   e.respondWith(serve(e, q));
 });
 
@@ -52,5 +52,10 @@ async function serve(e, q) {
   // 有缓存时只等有限的时间：网络差也能打开，新版本在后台存好，下次就用
   e.waitUntil(fresh.catch(() => {}));
   if (Date.now() < slowUntil) return old.clone();
-  return Promise.race([fresh.catch(() => old.clone()), new Promise((r) => setTimeout(() => { slowUntil = Date.now() + 60000; r(old.clone()); }, SLOW))]);
+  let timer;
+  try {
+    return await Promise.race([fresh.catch(() => old.clone()), new Promise((r) => {
+      timer = setTimeout(() => { slowUntil = Date.now() + 60000; r(old.clone()); }, SLOW);
+    })]);
+  } finally { clearTimeout(timer); } // 网络先返回时，不能让过期计时器把正常网络标成弱网
 }

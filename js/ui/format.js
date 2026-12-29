@@ -1,5 +1,5 @@
 // 数字、距离、时间的中文习惯写法。
-import { AU, LY, COSMO } from '../core/frames.js';
+import { AU, LY, MPC, COSMO, redshiftAt, lookbackGyr } from '../core/frames.js';
 
 const C = 299792458, YEAR = 31557600;
 
@@ -54,6 +54,18 @@ export function lightCrossing(m) {
   if (ly >= CHI[NU]) return Infinity;
   let a = 0, b = NU; while (b - a > 1) { const c = (a + b) >> 1; if (CHI[c] <= ly) a = c; else b = c; }
   return (TIME[a] + ((TIME[b] - TIME[a]) * (ly - CHI[a])) / (CHI[b] - CHI[a])) * YEAR;
+}
+
+/** 到地球的近似回溯光行时；远处共动距离用 ΛCDM 回溯积分，而非今天的距离 / c。 */
+export function lightToEarth(m) {
+  if (!Number.isFinite(m) || m <= 0) return null;
+  const ly = m / LY;
+  if (ly <= 2e7) return m / C;
+  const cosmological = lookbackGyr(redshiftAt(m / MPC)) * 1e9 * YEAR;
+  if (ly >= 4e7) return cosmological;
+  // 平滑过渡，避免从近邻近似切到宇宙学积分时数值突然倒退。
+  const a = (ly - 2e7) / 2e7, w = a * a * (3 - 2 * a);
+  return m / C * (1 - w) + cosmological * w;
 }
 
 /** 宇宙年龄（十亿年）→ 红移 */

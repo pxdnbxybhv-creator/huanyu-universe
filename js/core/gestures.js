@@ -28,7 +28,7 @@ export class Gestures {
     if (!this.enabled) return;
     try { this.el.setPointerCapture(e.pointerId); } catch { /* 合成事件没有真实指针 */ }
     if (e.isPrimary) for (const [id, p] of this.pts) if (p.type === e.pointerType) this.pts.delete(id);   // 系统手势偷走 pointerup 时会留下“幽灵手指”
-    this.pts.set(e.pointerId, { x: e.clientX, y: e.clientY, type: e.pointerType });
+    this.pts.set(e.pointerId, { x: e.clientX, y: e.clientY, type: e.pointerType, button: e.button });
     this.cam.held = true; this.cb.interrupt?.();
     if (this.pts.size === 1) { this.start = { x: e.clientX, y: e.clientY, t: performance.now(), moved: false }; this.tm = performance.now(); this.wasFlying = !!this.cam.flight; }
     else if (this.pts.size === 2) { this.take(); this.start.moved = true; this.p = this.pair(); this.twist = 0; this.tm = this.tv = performance.now(); this.dz = 0; }
@@ -57,14 +57,14 @@ export class Gestures {
     }
   }
   up(e) {
-    if (!this.pts.delete(e.pointerId)) return;
+    const p = this.pts.get(e.pointerId); if (!this.pts.delete(e.pointerId)) return;
     const c = this.cam;
     if (this.pts.size === 1) { c.vy = c.vp = 0; this.tm = performance.now(); return; }
     if (this.pts.size) { this.p = this.pair(); return; }
     c.held = false;
     const now = performance.now();
     if (now - this.tm > 90) { c.vy = c.vp = c.vz = 0; }
-    if (e.type === 'pointerup' && !this.start.moved && now - this.start.t < 450) {
+    if (e.type === 'pointerup' && (p.type !== 'mouse' || (p.button === 0 && e.button === 0)) && !this.start.moved && now - this.start.t < 450) {
       const dbl = now - this.lastTap < 340 && Math.hypot(e.clientX - this.lx, e.clientY - this.ly) < 40;
       this.lastTap = dbl ? 0 : now; this.lx = e.clientX; this.ly = e.clientY;
       if (dbl) this.cb.doubleTap?.(e.clientX, e.clientY); else if (!this.wasFlying) this.cb.tap?.(e.clientX, e.clientY);

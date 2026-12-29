@@ -15,7 +15,7 @@
 | 自转轴与自转 | IAU WGCCRE 2015 报告；无数据的小天体自转轴为随机取向 | 卫星按潮汐锁定处理 |
 | 物理参数、卫星数 | JPL SSD Planetary Satellite Discovery Circumstances / Physical Parameters、NASA 情况说明书 | 卫星数为 2026 年 12 月页面值：木星 115、土星 293、天王星 29、海王星 16 |
 
-JPL/NASA 数据为美国政府作品，公有领域。
+上表来自 NASA/JPL Solar System Dynamics 的数据，依该站 [FAQ](https://ssd.jpl.nasa.gov/faq.html#permission) 为公有领域；取得日期与处理方法如上，不代表官方背书。影像及其他第三方材料见下表逐项出处。
 
 ## 贴图（`textures/solar/`）
 | 文件 | 来源 | 许可 | 处理 |
@@ -40,3 +40,9 @@ JPL/NASA 数据为美国政府作品，公有领域。
 - 天王星、海王星、木星、妊神星、女凯龙星、创神星的环半径真实，窄环宽度适度放宽。
 - 木星大红斑经度随贴图固定，不反映其真实漂移。
 - 极光带为平均位置示意；快进时间时，行星自转显示速度限制在每秒 1/6 圈以免频闪（公转不受影响）。
+
+## 历史天象书签
+- 2024-04-08 日全食食甚 18:17:15 UTC：NASA/GSFC Fred Espenak [eclipse diagram](https://eclipse.gsfc.nasa.gov/SEhistory/SEplot/SE2024Apr08T.pdf)。
+- 2025-03-14 月全食食甚约 06:58:42 UTC：NASA/GSFC Fred Espenak [eclipse diagram](https://eclipse.gsfc.nasa.gov/LEplot/LEplot2001/LE2025Mar14T.pdf)。
+- 3I/ATLAS 近日点采用本仓库 JPL SBDB 根数（`C_2025_N1`，JD 2460977.9338，约 2025-10-29 10:25 UTC，1.352 AU）。[NASA Science](https://science.nasa.gov/solar-system/comets/3i-atlas/) 将近日点描述为 10 月 30 日附近、约 1.4 AU。
+- 本项目简化轨道在前两站给出的月球相对日地轴线偏移约 2300 km、2246 km，几何上能重演日食/月食，但不保证局地食带、食分、精确时刻或观测可见性。书签用来学习天体的相对位置，不用于精密天象预报。

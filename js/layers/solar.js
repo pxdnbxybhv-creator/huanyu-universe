@@ -330,7 +330,7 @@ export default class Solar {
     const eng = this.engine, out = [], M = (b) => (jd) => { const p = b.off !== undefined ? this.probeAU(b, jd) : this.posAU(b, jd); return [p[0] * AU, p[1] * AU, p[2] * AU]; };
     const live = (t, b, base) => Object.defineProperty(t, 'facts', { enumerable: true, get: () => {
       const jd = eng.jd, p = M(b)(jd), e = M(this.by.earth)(jd), d = Math.hypot(p[0] - e[0], p[1] - e[1], p[2] - e[2]), r = Math.hypot(...p), f = base.map(([k, v]) => [k, v === '@dist' ? `${(r / AU).toFixed(2)} AU（${fmtKm(r)}）` : v === '@light' ? fmtLight(d) : v]);
-      if (b.id !== 'earth' && !b.parent && !(b.off !== undefined)) f.push(['此刻距太阳', `${(r / AU).toFixed(r / AU < 10 ? 3 : 1)} AU`], ['此刻距地球', `${fmtKm(d)}（光行 ${fmtLight(d)}）`]);
+      if (b.id !== 'earth' && !b.parent && !(b.off !== undefined)) f.push(['此刻距太阳', `${(r / AU).toFixed(r / AU < 10 ? 3 : 1)} AU`], ['此刻距地球', `${fmtKm(d)}`]);
       if (b.id === 'moon') f.push(['此刻距地球', fmtKm(d)]); return f; } });
     out.push({ ...pick(SUN), kind: 'star', pos: [0, 0, 0], radius: 6.957e8, minD: 9.2e8, viewLogD: 9.52, show: [9.0, 16.6], priority: 96, origin: 'observed' });
     for (const b of this.bodies) {
@@ -342,7 +342,7 @@ export default class Solar {
       } else Object.assign(t, { kind: d.kind ?? 'dwarf', priority: d.pr, show: [d.st ?? (d.kind === 'dwarf' ? 11.8 : d.kind === 'asteroid' ? 11.2 : 11.9), d.sh2 ?? (d.kind === 'asteroid' ? (d.pr >= 34 ? 12.2 : 11.9) : 13.7)] });
       out.push(live(t, b, d.facts)); this[`t_${b.id}`] = t;
     }
-    for (const p of this.probes) { const d = p.d; p.id = d.id; out.push(live({ ...pick(d), kind: 'probe', pos: M(p), radius: 20, minD: 3e8, viewLogD: d.end ? 11.2 : 12.7, show: [d.st ?? 12.1, d.sh2], priority: d.pr, origin: 'observed', visible: () => this.on.probes && p.alive }, p, d.facts)); }
+    for (const p of this.probes) { const d = p.d; p.id = d.id; out.push(live({ ...pick(d), kind: 'probe', pos: M(p), radius: 20, minD: 3e8, viewLogD: d.end ? 11.2 : 12.7, show: [d.st ?? 12.1, d.sh2], priority: d.pr, origin: 'observed', visible: () => this.on.probes && p.alive, validAt: (jd) => jd - 2451545 >= p.t0 && (!d.end || jd < d.end) }, p, d.facts)); }
     // 地表特征：焦点在地表，最近视距保证镜头不会钻进星球
     for (const [id, bid, name, en, lat, lon, dia, desc, facts] of FEATURES) {
       const b = this.by[bid], R = b.d.R * 1e3, c = Math.cos(lat * DEG), loc = [c * Math.cos(lon * DEG), Math.sin(lat * DEG), -c * Math.sin(lon * DEG)];

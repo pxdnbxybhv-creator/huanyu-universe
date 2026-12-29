@@ -19,7 +19,7 @@ export class Engine {
     this.jd = jdNow(); this.timeRate = 1 / 86400;            // 模拟时间：每秒前进多少天（默认实时）
     this.quality = { mode: 'auto', scale: 1, points: 1 };
     this.frame = { quality: this.quality, focus: this.cam.focus, cam: this.cam.pos, quat: this.cam.quat };
-    this.t = 0; this.restAt = Infinity; this.ema = 16; this.slow = 0; this.fast = 0; this.locked = 0; this.running = false; this.tick = 0;
+    this.t = 0; this.restAt = performance.now() + 4000; this.ema = 16; this.slow = 0; this.fast = 0; this.locked = 0; this.running = false; this.tick = 0;
     this.gestures = new Gestures(canvas, this.cam, {
       tap: (x, y) => this.select(this.pick(x, y)),
       doubleTap: (x, y) => { const t = this.pick(x, y); if (t) { this.select(t); this.flyTo(t); } else this.zoomTo(this.cam.logD - 0.8, { duration: 0.7 }); },
@@ -72,7 +72,12 @@ export class Engine {
     return this.cam.flyTo(t, { ...o, logD: clamp(logD, this.cam.minLogD(t), LOGD_MAX), jd: this.jd });
   }
   /** 拖动尺度尺时用：立即设定 */
-  setLogD(v) { this.cam.cancel(); this.cam.stopInertia(); this.cam.logD = clamp(v, this.cam.minLogD(), LOGD_MAX); }
+  setLogD(v) {
+    this.cam.cancel(); this.cam.stopInertia();
+    const next = clamp(v, this.cam.minLogD(), LOGD_MAX);
+    if (next !== this.cam.logD) this.restAt = performance.now() + 4000; // 尺度尺直接修改相机时，也要从省电状态唤醒。
+    this.cam.logD = next;
+  }
   select(t) { t = this.target(t) ?? null; this.selected = t; this.emit('select', t); return t; }
   search(q, n = 20) {
     q = q.trim().toLowerCase(); if (!q) return [];
@@ -135,7 +140,7 @@ export class Engine {
     else if (this.ema < tick * 1.08) { this.slow = 0; if (++this.fast > 600 && this.t - (this.dropped ?? -99) > 40) { this.fast = 0; if (q.points < 1) q.points = Math.min(1, q.points * 1.25); else if (q.scale < 1) { const up = Math.min(1, q.scale * 1.12); if (up < this.ceil * 0.99 || Math.abs(this.cam.logD - this.ceilAt) > 1 || this.t - this.dropped > 240) { q.scale = up; this.resize(); } } } }
     else this.slow = Math.max(0, this.slow - 1);
   }
-  start() { if (this.running) return; this.running = true; this.last = 0; const loop = (now) => { if (!this.running) return; requestAnimationFrame(loop); if (!this.#resting(now)) this.step(now); }; requestAnimationFrame(loop); }
+  start() { if (this.running) return; this.running = true; this.last = 0; this.restAt = performance.now() + 4000; const loop = (now) => { if (!this.running) return; requestAnimationFrame(loop); if (!this.#resting(now)) this.step(now); }; requestAnimationFrame(loop); }
 
   /** 画面静止数秒后隔帧渲染，省电、降温 */
   #resting(now) {

@@ -29,17 +29,12 @@ export class Loader {
       const res = await fetch(new URL(path, BASE));
       if (!res.ok) throw new Error(`${path}: HTTP ${res.status}`);
       const total = +res.headers.get('content-length') || sizeHint;
-      if (!res.body) { const b = await res.arrayBuffer(); this.#track(path, b.byteLength, b.byteLength, true); return b; }
-      const reader = res.body.getReader(), chunks = []; let got = 0;
-      for (;;) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        chunks.push(value); got += value.length; this.#track(path, got, Math.max(total, got), false);
-      }
-      const out = new Uint8Array(got); let o = 0;
-      for (const c of chunks) { out.set(c, o); o += c.length; }
-      this.#track(path, got, got, true);
-      return out.buffer;
+      // 交给浏览器原生完整读取；不在 JS 中保留每个分块再复制一次。
+      // 响应头公布总量，文件完成时更新进度（多文件并发时仍渐进显示）。
+      this.#track(path, 0, total, false);
+      const b = await res.arrayBuffer();
+      this.#track(path, b.byteLength, b.byteLength, true);
+      return b;
     } catch (e) { this.#track(path, 0, 0, true); throw e; }
   }
 
