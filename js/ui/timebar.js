@@ -1,8 +1,8 @@
 // 时间：太阳系尺度的日期与快慢；宇宙网尺度的“宇宙演化”播放条。
 import { h, icon, iconBtn, setIcon, text, flag } from './dom.js';
-import { jdNow, AU } from '../core/frames.js';
+import { jdNow, AU, eclToWorld } from '../core/frames.js';
 import { dateOf, zAtAge } from './format.js';
-import { EPOCHS } from './content.js';
+import { EPOCHS, SKY_EVENTS } from './content.js';
 
 const REAL = 1 / 86400, RATES = [[REAL, '实时', '实时'], [1, '日/秒', '每秒一天'], [30.4375, '月/秒', '每秒一个月'], [365.25, '年/秒', '每秒一年']];
 const JMIN = 990575, JMAX = 2816787;      // 公元前 2000 年 – 公元 3000 年：轨道根数的有效范围
@@ -14,7 +14,10 @@ export class TimeBar {
     this.sky = h('section#time', { 'aria-label': '时间', hidden: true },
       h('div.when', null, this.date = h('b'), this.clock = h('span'), this.now = h('button.txt', { onclick: () => { this.e.jd = jdNow(); this.set(0, 1, false); } }, '回到现在')),
       h('div.seg', null, this.rev = seg(icon('rewind', 20), '倒退', () => this.set(this.dir > 0 && !this.speed ? 1 : this.speed, -this.dir, false)), this.hold = seg(icon('pause', 20), '暂停', () => this.set(this.speed, this.dir, !this.paused)),
-        this.rate = RATES.map(([, n, a], i) => seg(n, a, () => this.set(i, i ? this.dir : 1, false)))));
+        this.rate = RATES.map(([, n, a], i) => seg(n, a, () => this.set(i, i ? this.dir : 1, false)))),
+      this.events = h('select.events', { 'aria-label': '历史天象书签（近似星历）', title: '历史天象书签（近似星历，不用于精密预报）', onchange: (e) => {
+        const i = e.target.value; if (i !== '') this.event(SKY_EVENTS[+i]); e.target.value = '';
+      } }, h('option', { value: '' }, '历史天象书签…'), ...SKY_EVENTS.map((v, i) => h('option', { value: String(i) }, v.name))));
     this.evo = h('section#evolve', { 'aria-label': '宇宙演化', hidden: true },
       this.start = h('button.act.ghost', { onclick: () => this.setEvolve(true) }, icon('play', 20), '宇宙演化：138 亿年'),
       this.panel = h('div.evo', { hidden: true },
@@ -24,6 +27,19 @@ export class TimeBar {
   }
 
   // —— 太阳系时间 ——
+  event(v) {
+    const t = this.e.targets.get(v?.id); if (!t) return;
+    this.app.userAction(); this.e.jd = v.jd; this.set(0, 1, true);
+    const view = { logD: v.logD };
+    if (v.sunward != null) {
+      const p = this.app.nav.pos(t), n = Math.hypot(...p), d = p.map((x) => -x / n);
+      const X = eclToWorld(1, 0, 0), Y = eclToWorld(0, 1, 0), Z = eclToWorld(0, 0, 1);
+      const dot = (a, b) => a.reduce((sum, x, i) => sum + x * b[i], 0);
+      view.yaw = Math.atan2(dot(d, X), -dot(d, Y)) + v.sunward;
+      view.pitch = Math.asin(Math.max(-1, Math.min(1, dot(d, Z))));
+    }
+    this.e.select(t); this.app.nav.fly(t, view);
+  }
   set(speed, dir, paused) { Object.assign(this, { speed, dir, paused }); this.e.timeRate = paused ? 0 : RATES[speed][0] * dir; this.sync(); }
   sync() {
     this.rate.forEach((b, i) => b.setAttribute('aria-pressed', String(!this.paused && i === this.speed)));

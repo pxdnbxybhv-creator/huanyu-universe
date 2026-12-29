@@ -29,7 +29,7 @@ export class Intro {
     for (const s of window.__errors ?? []) { const n = s.split(':')[0]; if (this.names.includes(n) && !this.ready(n) && !this.retrying?.has(n)) this.failed.add(n); }
     for (const n of [...this.failed]) if (this.ready(n)) this.failed.delete(n);
     const left = this.names.filter((n) => !this.ready(n) && !this.failed.has(n)), need = this.names.filter((n) => FIRST.includes(n)), wait = need.filter((n) => left.includes(n));
-    const p = this.p, stalled = performance.now() - this.lastGot > 20000, slow = performance.now() - this.t0 > 25000;
+    const p = this.p, slow = performance.now() - this.t0 > 25000;
     if (!this.entered) {
       const r = this.done ? 1 : Math.min(0.98, (p.ratio * 0.75) + 0.25 * (1 - left.length / this.names.length)); this.r = Math.max(this.r ?? 0, r);
       this.ticks.forEach((t, i) => flag(t, 'on', i <= this.r * 20 + 0.001));
@@ -37,8 +37,10 @@ export class Intro {
       text(this.msg, wait.length && !this.can ? `正在载入${wait.map((n) => LAYER_NAME[n]).join('与')}${p.got ? `　${mb(p.got)} MB` : ''}` : left.length ? `可以出发了，${left.map((n) => LAYER_NAME[n] ?? n).join('、')}会在途中继续载入` : this.failed.size ? '部分内容没有载入成功，可以先进去看看' : '全部就绪');
     } else this.app.hud.loading(left, p.ratio);
     const bad = [...this.failed];
-    this.fail.hidden = !(bad.length || (stalled && left.length && !this.done));
-    text(this.failText, bad.length ? `${bad.map((n) => LAYER_NAME[n] ?? n).join('、')}没有载入成功` : '网络似乎停住了');
+    // 原生整块下载的字节进度按文件完成更新，长时间无变化不等于网络停滞。
+    // 仅实际失败才提示重试，避免健康的慢速下载被用户重启。
+    this.fail.hidden = !bad.length;
+    text(this.failText, bad.length ? `${bad.map((n) => LAYER_NAME[n] ?? n).join('、')}没有载入成功` : '');
     if (this.done && !bad.length && !left.length && this.entered) { clearInterval(this.timer); this.fail.hidden = true; this.app.hud.loading([], 1); }
   }
   async retry() {

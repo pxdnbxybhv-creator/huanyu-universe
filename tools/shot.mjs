@@ -12,7 +12,7 @@ export const serve = () => new Promise((ok) => { const s = http.createServer((q,
   if (!f.startsWith(ROOT) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { r.writeHead(404); return r.end(); }
   r.writeHead(200, { 'content-type': MIME[f.split('.').pop()] ?? 'application/octet-stream', 'content-length': fs.statSync(f).size, 'cache-control': 'no-store' }); fs.createReadStream(f).pipe(r);
 }).listen(0, '127.0.0.1', () => ok({ url: `http://127.0.0.1:${s.address().port}/`, close: () => s.close() })); });
-export const launch = () => pw.chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+export const launch = () => pw.chromium.launch({ ...(process.env.CHROMIUM_EXECUTABLE ? { executablePath: process.env.CHROMIUM_EXECUTABLE } : {}), args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 
 if (process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const a = process.argv.slice(2);
@@ -22,7 +22,7 @@ if (process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import
     const [w, h] = (j.size ?? '1024x768').split('x').map(Number);
     const pg = await br.newPage({ viewport: { width: w, height: h }, deviceScaleFactor: +(j.dpr ?? 1) }); const log = [];
     pg.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') log.push(`[${m.type()}] ${m.text().slice(0, 1200)}`); });
-    pg.on('pageerror', (e) => log.push(`[pageerror] ${e.stack}`)); pg.on('requestfailed', (r) => log.push(`[failed] ${r.url()}`));
+    pg.on('pageerror', (e) => log.push(`[pageerror] ${e.stack}`)); pg.on('requestfailed', (r) => log.push(`[failed] ${r.url()}: ${r.failure()?.errorText ?? 'unknown'}`));
     const t0 = Date.now();
     try {
       await pg.goto(srv.url + '?' + j.q); await pg.waitForFunction('window.__ready', null, { timeout: 90000 });

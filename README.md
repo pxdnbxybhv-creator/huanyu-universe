@@ -75,6 +75,7 @@ python3 -m http.server 8000
 
 ```sh
 node tools/test_ui.mjs
+node tools/test_regressions.mjs  # SW / 离线首页 / 鼠标 / 加载器 / 光行时 / 星历书签 / CMB 来源守卫
 node tools/shot.mjs out.png "target=saturn&logd=8.8" 1210x834
 ```
 
@@ -94,10 +95,10 @@ node tools/make_offline_list.mjs
 
 ## 版权与许可
 
-© 2026 落鸿。作者自己创作的部分（代码、界面设计、文字介绍、自行计算或绘制的数据与图像）**保留所有权利**，完整说明见 [LICENSE](LICENSE)。
+© 2026 落鸿。作者依法享有著作权的原创部分（包括代码、界面设计、文字介绍、自行计算或绘制的数据与图像中的可保护表达）**保留所有权利**，完整说明见 [LICENSE](LICENSE)。
 
-- 欢迎免费观看、分享网址，也欢迎浏览代码。
-- 未经作者书面同意，不得复制、修改、重新发布或用于任何商业用途。想改编或使用，请先在本仓库提 Issue 联系作者。
+- 欢迎免费观看、分享网址与自己使用时的截图或录像，也欢迎浏览代码、按 GitHub 条款站内 fork。
+- 除上述明确许可、GitHub 条款或适用法律另有规定的情形外，未经书面同意不得复制、修改、重新发布或商用作者依法享有著作权的原创部分。超出许可范围的使用、商业授权与合作请提 Issue 联系作者。
 - 第三方内容不受上述限制：three.js 使用 MIT 许可（`vendor/three.LICENSE`），各数据与贴图遵循其原始许可，其中恒星数据等按 CC BY-SA 4.0 提供，逐项说明见 `docs/SOURCES.*.md`。
 
-The author's own work is all rights reserved. Third-party data and textures remain under their original licences.
+All rights in the author's copyrightable original contributions are reserved, subject to the permissions and exceptions in [LICENSE](LICENSE). Third-party data and textures retain their original licences.

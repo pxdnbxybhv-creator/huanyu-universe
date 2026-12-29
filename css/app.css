@@ -32,7 +32,7 @@ h2:focus,h2:focus-visible{outline:0}
 
 /* —— 骨架 —— */
 #ui{position:fixed;inset:0;pointer-events:none;font-variant-numeric:tabular-nums;touch-action:manipulation}
-#ui button,#ui input,#card,#panel,#hints{pointer-events:auto}
+#ui button,#ui input,#ui select,#card,#panel,#hints{pointer-events:auto}
 #left{position:absolute;left:calc(var(--gx) + var(--sl));top:calc(var(--gy) + var(--st));bottom:calc(132px + var(--sb));width:328px;display:flex;flex-direction:column;gap:22px}
 #bottom{position:absolute;left:calc(var(--gx) + var(--sl));right:calc(var(--ruler) + 12px + var(--sr));bottom:calc(var(--gy) + var(--sb));display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:18px 32px}
 .touring #ruler{z-index:4}
@@ -131,6 +131,7 @@ h2:focus,h2:focus-visible{outline:0}
 #time,#evolve{margin:0 auto;flex:0 1 auto;text-shadow:0 0 8px #000,0 0 2px #000}
 .when{display:flex;align-items:center;gap:12px;min-height:44px;margin-bottom:-6px;padding-left:9px}
 .when b{font-weight:400;font-size:16px;white-space:nowrap}.when span{color:var(--ink2);font-size:14px}
+#time .events{display:block;width:100%;max-width:100%;min-height:44px;padding:0 10px;margin-top:3px;color:var(--ink2);background:var(--plate);border:1px solid var(--line2);border-radius:2px;font:inherit;font-size:13px}
 .when .txt{margin-left:auto;text-decoration:underline;text-decoration-color:var(--line2);text-underline-offset:5px}
 .evo{position:relative;width:430px;max-width:100%;background:var(--plate);border-top:1px solid var(--line2);padding:12px 16px 4px;text-shadow:none}
 .ehead{display:flex;align-items:baseline;gap:4px 14px;flex-wrap:wrap;padding-right:40px}
@@ -299,3 +300,5 @@ input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;bac
 }
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{transition-duration:.01s!important;transition-delay:0s!important;animation:none!important}}
 .noui #ui{display:none}
+
+.sources .links{display:flex;flex-wrap:wrap;gap:4px 18px}.sources .links a{display:inline-flex;align-items:center;min-height:44px;color:var(--ink2);text-decoration:underline;text-underline-offset:4px}

@@ -14,7 +14,7 @@ section 3 remains under its own licences.
    - 分享这些网址，以及自己使用时的截图和录像；
    - 在 GitHub 上浏览本仓库的代码，以及按 GitHub 服务条款在站内 fork。
 
-2. 未经作者事先书面同意，不得对作者自己创作的部分（代码、界面设计、文字介绍，以及自行计算或绘制的数据与图像）做以下的事
+2. 除第 1 节明确允许、GitHub 服务条款所允许或适用法律另有规定的情形外，未经作者事先书面同意，不得对作者依法享有著作权的原创部分（包括代码、界面设计、文字介绍，以及自行计算或绘制的数据与图像中的可保护表达）做以下的事
    - 复制、修改、改编，或制作衍生作品；
    - 在作者提供的网址之外重新发布、部署、镜像、打包或分发；
    - 用于任何商业用途，包括但不限于售卖、收费使用、植入广告、引流变现，
@@ -32,15 +32,27 @@ section 3 remains under its own licences.
    - Local Volume Database：CC0 1.0；
    - NASA、JPL、USGS、NOAA、ESA/Planck、SDSS、2MRS、NED、VizieR 等机构与文献的
      数据和影像：按各自的使用条款与致谢要求。
+   许可参考：
+   CC BY-SA 4.0: https://creativecommons.org/licenses/by-sa/4.0/
+   CC BY 4.0: https://creativecommons.org/licenses/by/4.0/
+   CC0 1.0: https://creativecommons.org/publicdomain/zero/1.0/
    逐项出处、许可和处理方法见 docs/SOURCES.*.md。
 
 4. 申请授权
-   想使用、改编或合作，请先在本仓库提交 Issue 联系作者：
+   如需超出第 1 节许可范围使用作者依法享有著作权的原创部分（第 3 节内容及适用法律
+   另有允许的情形除外），或希望进行商业授权、改编及其他合作，请在本仓库提交 Issue 联系作者：
    https://github.com/pxdnbxybhv-creator/huanyu-universe/issues
 
-5. 免责
+5. AI 辅助创作
+   本声明不主张对依法不受著作权保护的内容拥有排他性著作权；AI 辅助创作中可保护的
+   人类创作表达、选择、编排与修改等权利，以适用法律为准。
+
+6. 免责
    本项目按现状提供，不附带任何明示或默示的担保。在法律允许的范围内，
-   作者不对因使用本项目而产生的损失承担责任。
+   作者不对因使用本项目而产生的损失承担责任。本作品仅用于科普、教育与个人探索。
+   部分天体的位置、尺度、颜色、运动、亮度及空间结构为简化、近似或艺术化处理，
+   不适用于专业科研、精密测量、导航或其他高精度用途；不保证准确性、完整性、
+   持续可用性或特定用途适用性。
 
 
 English
@@ -51,13 +63,16 @@ English
    - read the code in this repository on GitHub, and fork it within GitHub as
      GitHub's Terms of Service allow.
 
-2. Without the author's prior written permission, you may not do the following
-   with the author's own work (code, interface design, written descriptions, and self-computed data and images)
+2. Except as expressly permitted in section 1, under GitHub's Terms of Service,
+   or by applicable law, without the author's prior written permission you may
+   not do the following with original portions in which the author holds
+   copyright (including protectable expression in code, interface design,
+   written descriptions, and self-computed data and images):
    - copy, modify or adapt it, or make derivative works from it;
    - republish, deploy, mirror, package or distribute it anywhere other than
      the addresses provided by the author;
    - use it for any commercial purpose, including selling it, charging for
-     access, adding advertising, or including it in a paid product, course or
+     access, adding advertising, monetizing traffic or referrals, or including it in a paid product, course or
      service;
    - remove or alter the author credit or copyright notices, or present this
      project as your own work.
@@ -75,14 +90,30 @@ English
    - data and imagery from NASA, JPL, USGS, NOAA, ESA/Planck, SDSS, 2MRS, NED,
      VizieR and the cited papers: under their own terms of use and
      acknowledgement requirements.
+   Licence references:
+   CC BY-SA 4.0: https://creativecommons.org/licenses/by-sa/4.0/
+   CC BY 4.0: https://creativecommons.org/licenses/by/4.0/
+   CC0 1.0: https://creativecommons.org/publicdomain/zero/1.0/
    Sources, licences and processing are listed item by item in
    docs/SOURCES.*.md.
 
 4. Permission
-   To use, adapt or collaborate on this project, please open an issue first:
+   For uses of the author’s copyrightable original work outside section 1
+   (excluding section 3 and uses otherwise permitted by law), commercial licensing,
+   adaptation or other collaboration, please open an issue to contact the author:
    https://github.com/pxdnbxybhv-creator/huanyu-universe/issues
 
-5. No warranty
+5. AI-assisted creation
+   This notice does not assert exclusive copyright over material that is not
+   copyrightable by law. Rights in protectable human expression, selection,
+   arrangement and modifications in AI-assisted creation are subject to applicable law.
+
+6. No warranty
    This project is provided "as is", without warranty of any kind, express or
    implied. To the extent permitted by law, the author is not liable for any
-   loss arising from its use.
+   loss arising from its use. The work is for education, science communication and
+   personal exploration. Some positions, scales, colors, motions, brightness and
+   spatial structures are simplified, approximate or artistic. It is not
+   suitable for professional research, precise measurement, navigation or other
+   accuracy-critical uses. No guarantee is made as to accuracy, completeness,
+   continued availability or fitness for a particular purpose.

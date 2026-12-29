@@ -10,7 +10,7 @@ const argv = process.argv.slice(2), arg = (k, d) => { const i = argv.indexOf(`--
 const [W, H] = arg('size', '605x417').split('x').map(Number), DPR = +arg('dpr', 1), LAX = argv.includes('--lax'), SHOTS = arg('shots');
 const BUDGET = { points: 3e6, calls: 260, dark: 0.0012, blown: 0.12, gpuMB: 1100 };   // 基准机：iPad Pro 11″ 2025（M5）
 // [log10 视距, 目标] —— 目标缺省为太阳
-const STOPS = [[7.4, 'earth'], [9, 'earth'], [11], [13], [15], [17], [18.5], [20.5, 'milkyway'], [21.2, 'milkyway'], [22, 'milkyway'], [23], [24.5], [25.5], [26.3], [27.1]];
+const STOPS = [[7.4, 'earth'], [9, 'earth'], [11], [13], [15], [17], [18.5], [20.5, 'mw'], [21.2, 'mw'], [22, 'mw'], [23], [24.5], [25.5], [26.3], [27.1]];
 const pick = arg('logd')?.split(',').map(Number), stops = pick ? pick.map((v) => STOPS.find((s) => s[0] === v) ?? [v]) : STOPS;
 
 /** 在页面脚本之前注入：Metal 语义的 pow、显存计数、长任务 */
@@ -34,9 +34,9 @@ const hook = (lax) => {
 };
 
 /** 在页面里：停在某尺度，手动推进几帧，读回 HDR 与画面统计 */
-const visit = async ({ logD, id, steps }) => {
+const visit = async ({ logD, id, steps, allowMissing }) => {
   const e = window.engine, c = e.cam, gl = e.renderer.getContext(); e.running = false; if (e.quality.mode !== 'high') e.setQuality('high');
-  c.cancel(); c.stopInertia(); c.pan = [0, 0, 0]; c.target = e.targets.get(id) ?? c.target ?? null; c.logD = logD; c.yaw = 0.6; c.pitch = 0.45; c.roll = 0;
+  c.cancel(); c.stopInertia(); c.pan = [0, 0, 0]; const t = e.targets.get(id); if (!t && !allowMissing) throw new Error(`尺度 ${logD} 缺少真实导航目标 ${id}`); c.target = t ?? c.target ?? null; c.logD = logD; c.yaw = 0.6; c.pitch = 0.45; c.roll = 0;
   let now = window.__now ?? performance.now(); const t0 = performance.now();
   for (let i = 0; i < steps; i++) { now += 100; e.last = now - 100; e.step(now); await new Promise((r) => setTimeout(r, i < 2 ? 60 : 0)); }   // 每步 0.1 秒：淡入与分帧生成都来得及
   now += 100; e.last = now - 100; e.step(now); window.__now = now;
@@ -50,7 +50,7 @@ const visit = async ({ logD, id, steps }) => {
   };
   const hdr = scan(e.post.main), bloom = scan(e.post.levels.at(-1)), errs = []; let er; while ((er = gl.getError()) && errs.length < 8) errs.push('0x' + er.toString(16));
   const bad = e.renderer.info.programs.filter((p) => p.program && !gl.getProgramParameter(p.program, gl.LINK_STATUS)).length, i = e.renderer.info.render;
-  return { logD, points: i.points, tris: i.triangles, calls: i.calls, mean: sum / n, blown: blown / n, lit: lit / n, hdr, bloom, errs, badPrograms: bad, programs: e.renderer.info.programs.length, ms: Math.round(performance.now() - t0), layers: e.layers.filter((l) => l.fade > 0.002).map((l) => l.id), mem: { ...window.__mem } };
+  return { logD, targetId: c.target?.id, actualLogD: c.logD, points: i.points, tris: i.triangles, calls: i.calls, mean: sum / n, blown: blown / n, lit: lit / n, hdr, bloom, errs, badPrograms: bad, programs: e.renderer.info.programs.length, ms: Math.round(performance.now() - t0), layers: e.layers.filter((l) => l.fade > 0.002).map((l) => l.id), mem: { ...window.__mem } };
 };
 
 /** 在页面里：沿对象图找出每个图层持有的几何、贴图、渲染目标与类型化数组（字节） */
@@ -78,7 +78,7 @@ const srv = await serve(), br = await launch(), rows = [], fail = [];
 try {
   const pg = await br.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: DPR }), log = new Set();
   pg.on('console', (m) => { if (['error', 'warning'].includes(m.type()) && !/GPU stall|swiftshader|willReadFrequently|KHR_parallel_shader_compile/i.test(m.text())) log.add(`[${m.type()}] ${m.text().slice(0, 700)}`); });
-  pg.on('pageerror', (e) => log.add(`[pageerror] ${e.stack?.slice(0, 700)}`)); pg.on('requestfailed', (r) => log.add(`[failed] ${r.url()}`));
+  pg.on('pageerror', (e) => log.add(`[pageerror] ${e.stack?.slice(0, 700)}`)); pg.on('requestfailed', (r) => log.add(`[failed] ${r.url()}: ${r.failure()?.errorText ?? 'unknown'}`));
   pg.on('response', (r) => { if (r.status() >= 400 && !/favicon/.test(r.url())) log.add(`[${r.status()}] ${r.url()}`); });
   await pg.addInitScript(hook, LAX);
   const t0 = Date.now(); await pg.goto(`${srv.url}?ui=0${arg('only') ? `&only=${arg('only')}` : ''}`); await pg.waitForFunction('window.__ready', null, { timeout: 90000 });
@@ -87,9 +87,10 @@ try {
   console.log(`载入 ${Date.now() - t0}ms  图层 ${boot.layers.join(' ')}  目标 ${boot.targets}  >200ms 长任务 ${boot.long.length} 个，最长 ${Math.max(0, ...boot.long.map((x) => x[1]))}ms（软件渲染，仅供参考）`);
   boot.err.forEach((e) => fail.push(`图层错误 ${e.slice(0, 400)}`));
   for (const [logD, id] of stops) {
-    const r = await pg.evaluate(visit, { logD, id: id ?? 'sun', steps: 3 }); rows.push(r);
+    const r = await pg.evaluate(visit, { logD, id: id ?? 'sun', steps: 3, allowMissing: !!arg('only') }); rows.push(r);
     if (SHOTS) { fs.mkdirSync(SHOTS, { recursive: true }); await pg.screenshot({ path: path.join(SHOTS, `d${logD}.png`) }); }
     const f = (ok, m) => { if (!ok) fail.push(`logD ${logD}: ${m}`); };
+    if (!arg('only')) { f(r.targetId === (id ?? 'sun'), `目标 ${r.targetId} 并非 ${id ?? 'sun'}`); f(Math.abs(r.actualLogD - logD) < .03, `实际视距 ${r.actualLogD} 与要求不符`); }
     f(!r.errs.length, `GL 错误 ${r.errs}`); f(!r.badPrograms, `${r.badPrograms} 个着色器程序链接失败`);
     f(r.points <= BUDGET.points, `点数 ${r.points} 超出预算 ${BUDGET.points}`); f(r.calls <= BUDGET.calls, `绘制调用 ${r.calls} 过多`);
     f(!r.hdr.bad, `HDR 目标有 ${r.hdr.bad} 个 NaN/Inf 分量，首个在 ${r.hdr.at}`); f(!r.bloom.bad, `泛光最末级被 NaN/Inf 污染（${r.bloom.bad}）→ 真机整屏发黑`);
